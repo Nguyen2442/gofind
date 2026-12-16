@@ -11,10 +11,10 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app import config
-from app.clock import clock
-from app.data.importer import import_dataset
-from app.data.repository import ListingRepository
-from app.db import Database
+from app.infrastructure.clock import clock
+from app.infrastructure.persistence.importer import import_dataset
+from app.infrastructure.persistence.listing_repo import ListingRepository
+from app.infrastructure.persistence.db import Database
 
 
 @pytest.fixture

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
-from app.core.normalize.datetime_vi import parse_datetime_vi
+from app.domain.normalize.datetime_vi import parse_datetime_vi
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 WED_NOW = datetime(2026, 12, 16, 14, 0, tzinfo=VN)  # Wednesday 2026-12-16

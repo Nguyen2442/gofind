@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.planning.compiler import compile_plan, topological_layers, validate_plan
-from app.planning.dsl import UnsafeDSLError, evaluate_done_when
+from app.domain.services.plan_compiler import compile_plan, topological_layers, validate_plan
+from app.domain.services.plan_dsl import UnsafeDSLError, evaluate_done_when
 
 
 @pytest.mark.parametrize(

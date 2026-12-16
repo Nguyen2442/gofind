@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 import pytest
 
-from app.core.pii import redact_user_pii
-from app.data.masking import contains_unmasked_phone, mask_phone, mask_phones_in_text
-from app.data.repository import ListingRepository, Viewer
+from app.domain.security.pii import redact_user_pii
+from app.domain.security.masking import contains_unmasked_phone, mask_phone, mask_phones_in_text
+from app.infrastructure.persistence.listing_repo import ListingRepository, Viewer
 
 
 @pytest.mark.parametrize(

@@ -7,9 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config
-from app.clock import clock
-from app.db import db
-from app.llm.keyvault import key_vault
+from app.infrastructure.clock import clock
+from app.infrastructure.persistence.db import db
+from app.infrastructure.llm.keyvault import key_vault
 from app.main import app
 
 
@@ -147,7 +147,7 @@ def test_settings_byok_and_ollama_local_without_key(api_client: TestClient):
 
 
 def test_double_booking_same_slot_blocked_and_cancel_action(api_client: TestClient):
-    from app.actions.gateway import action_gateway
+    from app.infrastructure.actions.gateway import action_gateway
 
     # Two distinct pending cards targeting the exact same (L001, 09:00) slot
     c1 = action_gateway.propose(
@@ -196,7 +196,7 @@ def test_double_booking_same_slot_blocked_and_cancel_action(api_client: TestClie
 
 
 def test_listing_becomes_inactive_before_confirm_rejected(api_client: TestClient):
-    from app.actions.gateway import action_gateway
+    from app.infrastructure.actions.gateway import action_gateway
 
     card = action_gateway.propose(
         action_type="book_viewing",

@@ -3,12 +3,12 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app.clock import clock
-from app.core.risk import Decision, RiskTier, decide
-from app.db import db
-from app.llm.keyvault import key_vault
+from app.infrastructure.clock import clock
+from app.domain.services.risk import Decision, RiskTier, decide
+from app.infrastructure.persistence.db import db
+from app.infrastructure.llm.keyvault import key_vault
 from app.main import app
-from app.planning.budget import BudgetGuard
+from app.domain.services.plan_budget import BudgetGuard
 
 
 def test_budget_guard_thresholds():

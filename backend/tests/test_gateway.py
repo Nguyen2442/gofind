@@ -5,10 +5,10 @@ from datetime import timedelta
 
 import pytest
 
-from app.actions.audit import list_audit_logs
-from app.actions.gateway import ActionGateway, ActionGatewayError
-from app.clock import clock
-from app.data.repository import Viewer
+from app.infrastructure.persistence.audit import list_audit_logs
+from app.infrastructure.actions.gateway import ActionGateway, ActionGatewayError
+from app.infrastructure.clock import clock
+from app.infrastructure.persistence.listing_repo import Viewer
 
 RENTER = Viewer(role="renter", user_id="R001")
 GUEST = Viewer(role="guest")

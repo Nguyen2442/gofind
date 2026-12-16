@@ -2,15 +2,15 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.brief.models import SearchBrief
-from app.brief.state_machine import apply_patch
-from app.clarify.detector import detect_ambiguities
-from app.clarify.selector import select_single_question
-from app.clock import clock
-from app.data.repository import ListingRepository, Viewer
-from app.tools.rank import rank_listings
-from app.tools.search import search_listings
-from app.tools.slots import get_available_slots
+from app.domain.models.brief import SearchBrief
+from app.domain.services.brief_state import apply_patch
+from app.domain.services.clarify_detector import detect_ambiguities
+from app.domain.services.clarify_selector import select_single_question
+from app.infrastructure.clock import clock
+from app.infrastructure.persistence.listing_repo import ListingRepository, Viewer
+from app.domain.services.rank import rank_listings
+from app.application.search_service import search_listings
+from app.domain.services.slots import get_available_slots
 
 
 def test_ranking_immune_to_prompt_injection_and_penalizes_stale_price(seeded_repo: ListingRepository):

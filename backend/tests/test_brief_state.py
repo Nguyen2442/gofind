@@ -3,14 +3,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app.brief.state_machine import (
-    BriefStore,
-    apply_patch,
-    confirm_criterion,
-    delete_criterion,
-    mark_stale_criteria,
-)
-from app.clock import clock
+from app.domain.services.brief_state import apply_patch, confirm_criterion, delete_criterion, mark_stale_criteria
+from app.infrastructure.persistence.brief_store import BriefStore
+from app.infrastructure.clock import clock
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 

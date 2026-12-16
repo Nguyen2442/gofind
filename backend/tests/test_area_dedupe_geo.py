@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from app.core.normalize.area import resolve_areas, resolve_place
-from app.data.geo import estimate_road_km
-from app.data.repository import ListingRepository, Viewer
+from app.domain.normalize.area import resolve_areas, resolve_place
+from app.domain.services.geo import estimate_road_km
+from app.infrastructure.persistence.listing_repo import ListingRepository, Viewer
 
 
 def test_resolve_areas_dynamic(seeded_repo: ListingRepository):

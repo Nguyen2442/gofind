@@ -1,0 +1,18 @@
+[project]
+name = "gofind-ai-assistant"
+version = "1.2.0"
+description = "Clean Architecture Vietnamese Rental AI Assistant with deterministic safety gateways and extreme token efficiency."
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+ignore = ["E501"]

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.normalize.money import parse_money_vi
+from app.domain.normalize.money import parse_money_vi
 
 
 @pytest.mark.parametrize(

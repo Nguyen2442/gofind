@@ -6,10 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config
-from app.clock import clock
-from app.data.masking import contains_unmasked_phone
-from app.db import db
-from app.llm.keyvault import key_vault
+from app.infrastructure.clock import clock
+from app.domain.security.masking import contains_unmasked_phone
+from app.infrastructure.persistence.db import db
+from app.infrastructure.llm.keyvault import key_vault
 from app.main import app
 
 

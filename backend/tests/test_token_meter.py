@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.llm.gateway import LLMGateway
-from app.llm.keyvault import key_vault
-from app.llm.meter import TokenMeter
-from app.llm.providers import ProviderResult
+from app.infrastructure.llm.gateway import LLMGateway
+from app.infrastructure.llm.keyvault import key_vault
+from app.infrastructure.llm.meter import TokenMeter
+from app.infrastructure.llm.providers import ProviderResult
 
 
 class FakeLiveProvider:

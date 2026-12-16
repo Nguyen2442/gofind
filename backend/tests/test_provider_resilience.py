@@ -5,10 +5,10 @@ import json
 import httpx
 import pytest
 
-from app.llm.gateway import LLMGateway
-from app.llm.keyvault import key_vault
-from app.llm.meter import TokenMeter
-from app.llm.providers import OpenAICompatProvider, ProviderResult, extract_json_object
+from app.infrastructure.llm.gateway import LLMGateway
+from app.infrastructure.llm.keyvault import key_vault
+from app.infrastructure.llm.meter import TokenMeter
+from app.infrastructure.llm.providers import OpenAICompatProvider, ProviderResult, extract_json_object
 
 
 def test_extract_json_object_strips_fences_preambles_and_trailing_commas():

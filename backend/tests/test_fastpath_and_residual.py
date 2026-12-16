@@ -5,10 +5,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.brief.models import BriefConflict, SearchBrief
-from app.brief.state_machine import apply_patch
-from app.pipeline.fastpath import has_residual_meaning, try_fastpath
-from app.pipeline.session import SessionState
+from app.domain.models.brief import BriefConflict, SearchBrief
+from app.domain.services.brief_state import apply_patch
+from app.domain.services.fastpath import has_residual_meaning, try_fastpath
+from app.infrastructure.persistence.session_store import SessionState
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 NOW = datetime(2026, 12, 16, 14, 0, tzinfo=VN)

@@ -6,10 +6,10 @@ import logging
 import httpx
 import pytest
 
-from app.llm.gateway import LLMGateway
-from app.llm.keyvault import install_log_redactors, key_vault, sanitize_secret_text
-from app.llm.meter import TokenMeter
-from app.llm.providers import OpenAICompatProvider, ProviderResult
+from app.infrastructure.llm.gateway import LLMGateway
+from app.infrastructure.llm.keyvault import install_log_redactors, key_vault, sanitize_secret_text
+from app.infrastructure.llm.meter import TokenMeter
+from app.infrastructure.llm.providers import OpenAICompatProvider, ProviderResult
 
 FAKE_SECRET = "sk-SUPERSECRET-JUDGE-KEY-9876543210"
 
@@ -109,3 +109,54 @@ async def test_outbound_llm_phone_scrubber(temp_db):
     assert "908222333" not in sent_blob
     assert "090****456" in sent_blob
     assert "090****333" in sent_blob
+
+
+def test_env_byok_bootstrap_auto_detects_provider_and_never_leaks(monkeypatch, temp_db):
+    """Judge can pass GEMINI_API_KEY / OPENAI_API_KEY / GOFIND_LLM_API_KEY via env into RAM-only KeyVault."""
+    from app.infrastructure.llm.keyvault import KeyVault
+
+    vault = KeyVault()
+    # 1. Auto-detect Gemini from GOFIND_LLM_API_KEY prefix (AQ. or AIza)
+    for var in (
+        "GOFIND_LLM_API_KEY",
+        "GOFIND_LLM_BASE_URL",
+        "GOFIND_LLM_MODEL",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "OPENROUTER_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "GROQ_API_KEY",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    fake_gem = "AIzaSyFakeJudgeKeyForUnitTest1234567890"
+    monkeypatch.setenv("GOFIND_LLM_API_KEY", fake_gem)
+    loaded = vault.load_from_env()
+    assert loaded is True
+    status = vault.get_public_status()
+    assert status["mode"] == "live"
+    assert status["credential_source"] == "env"
+    assert status["provider_host"] == "generativelanguage.googleapis.com"
+    assert status["key_masked"] == "••••••••"
+    assert fake_gem not in json.dumps(status)
+    assert fake_gem not in repr(vault)
+
+    # 2. Clear key wipes RAM cleanly back to mock
+    vault.clear_key()
+    assert vault.is_live() is False
+    assert vault.get_public_status()["credential_source"] == "none"
+
+    # 3. Standard provider env var (OPENAI_API_KEY)
+    monkeypatch.delenv("GOFIND_LLM_API_KEY", raising=False)
+    fake_oai = "sk-FakeOpenAIJudgeKey1234567890abcdef"
+    monkeypatch.setenv("OPENAI_API_KEY", fake_oai)
+    assert vault.load_from_env() is True
+    status2 = vault.get_public_status()
+    assert status2["mode"] == "live"
+    assert status2["provider_host"] == "api.openai.com"
+    assert status2["model"] == "gpt-4o-mini"
+    assert fake_oai not in json.dumps(status2)
+    assert fake_oai.encode("utf-8") not in temp_db.db_path.read_bytes()
+

@@ -3,11 +3,11 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app.clock import clock
-from app.db import db
-from app.llm.keyvault import key_vault
+from app.infrastructure.clock import clock
+from app.infrastructure.persistence.db import db
+from app.infrastructure.llm.keyvault import key_vault
 from app.main import app
-from app.planning.compiler import compile_plan
+from app.domain.services.plan_compiler import compile_plan
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ def test_select_date_quick_reply_fastpath_zero_tokens(client: TestClient):
 
 def test_negotiate_guard_prevents_misclassifying_budget_tweak_as_bargain(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     """Even if an LLM misclassifies 'Tầm 15 củ cũng được' as intent=['negotiate'], code guard enforces conflict check."""
-    from app.llm.providers import mock_provider
+    from app.infrastructure.llm.providers import mock_provider
 
     r1 = client.post(
         "/api/chat",
@@ -127,7 +127,7 @@ def test_negotiate_guard_prevents_misclassifying_budget_tweak_as_bargain(client:
 
 def test_detail_qa_resolves_listing_id_from_text_even_when_refs_empty(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     """Detail Q&A resolves L014 even if NLU omits 'r', and blocks prompt injection phone/URLs."""
-    from app.llm.providers import mock_provider
+    from app.infrastructure.llm.providers import mock_provider
 
     orig_nlu = mock_provider._mock_nlu
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from app.data.repository import ListingRepository, Viewer
-from app.data.sanitize import detect_injection, sanitize_for_detail
+from app.infrastructure.persistence.listing_repo import ListingRepository, Viewer
+from app.domain.security.sanitize import detect_injection, sanitize_for_detail
 
 
 def test_detect_injection_in_sample_data(seeded_repo: ListingRepository):
