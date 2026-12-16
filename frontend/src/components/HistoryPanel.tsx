@@ -27,10 +27,12 @@ import {
 interface Props {
   refreshSignal: number;
   activeSessionId: string | null;
+  compareIds: string[];
   onRefreshHealth: () => Promise<void>;
   onResumeSession: (sessionId: string, userId: string) => Promise<void>;
   onLaunchScenarioInChat: (sessionId: string, guide: ActiveScenarioGuide) => void;
-  onAskListingInChat: (listingId: string) => void;
+  onOpenDetail: (listingId: string) => void;
+  onToggleCompare: (listingId: string) => void;
   onToast: (msg: string, isError?: boolean) => void;
 }
 
@@ -42,10 +44,12 @@ const PET_LABELS: Record<string, string> = { cat: "Mèo", dog: "Chó" };
 export const HistoryPanel: React.FC<Props> = ({
   refreshSignal,
   activeSessionId,
+  compareIds,
   onRefreshHealth,
   onResumeSession,
   onLaunchScenarioInChat,
-  onAskListingInChat,
+  onOpenDetail,
+  onToggleCompare,
   onToast,
 }) => {
   const [users, setUsers] = useState<HistoryUserSummary[]>([]);
@@ -246,8 +250,9 @@ export const HistoryPanel: React.FC<Props> = ({
 
   const renderApartmentRow = (item: ListingDTO) => {
     const isSaved = shortlistSet.has(item.id);
+    const inCmp = compareIds.includes(item.id);
     return (
-      <div key={item.id} className="clean-listing-row">
+      <div key={item.id} className="clean-listing-row clickable" onClick={() => onOpenDetail(item.id)}>
         <div className="clean-listing-head">
           <h4 className="clean-listing-title">{item.title}</h4>
           <strong className="clean-listing-price">
@@ -259,7 +264,7 @@ export const HistoryPanel: React.FC<Props> = ({
           <IconMapPin size={13} />
           <span>{item.address_hint || item.area}</span>
         </div>
-        <div className="clean-listing-foot">
+        <div className="clean-listing-foot" onClick={(e) => e.stopPropagation()}>
           <div className="clean-listing-specs">
             <span>{item.bedrooms === 0 ? "Studio" : `${item.bedrooms}PN`}</span>
             <span>·</span>
@@ -276,10 +281,17 @@ export const HistoryPanel: React.FC<Props> = ({
             </button>
             <button
               type="button"
-              className="btn ghost xs"
-              onClick={() => onAskListingInChat(item.id)}
+              className={`btn xs ${inCmp ? "primary" : "ghost"}`}
+              onClick={() => onToggleCompare(item.id)}
             >
-              <span>Xem & hỏi</span>
+              <span>{inCmp ? "Đã chọn" : "So sánh"}</span>
+            </button>
+            <button
+              type="button"
+              className="btn ghost xs"
+              onClick={() => onOpenDetail(item.id)}
+            >
+              <span>Chi tiết</span>
               <IconArrowRight size={11} />
             </button>
           </div>

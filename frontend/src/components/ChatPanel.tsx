@@ -6,6 +6,8 @@ import {
   IconArrowRight,
   IconBookmark,
   IconMapPin,
+  IconMic,
+  IconScale,
   IconSend,
   IconX,
 } from "./Icons";
@@ -21,9 +23,13 @@ interface Props {
   sessionId: string | null;
   items: ChatItem[];
   refreshSignal: number;
+  compareIds: string[];
   scenarioGuide?: ActiveScenarioGuide | null;
   onDismissScenarioGuide?: () => void;
   onOpenMyProfile?: () => void;
+  onOpenDetail: (listingId: string) => void;
+  onToggleCompare: (listingId: string) => void;
+  onCompareBatch: (listingIds: string[]) => void;
   onAppendItems: (next: ChatItem[], newSessionId: string) => void;
   onUpdateActionCard: (
     oldId: string,
@@ -66,9 +72,13 @@ export const ChatPanel: React.FC<Props> = ({
   sessionId,
   items,
   refreshSignal,
+  compareIds,
   scenarioGuide,
   onDismissScenarioGuide,
   onOpenMyProfile,
+  onOpenDetail,
+  onToggleCompare,
+  onCompareBatch,
   onAppendItems,
   onUpdateActionCard,
   onAfterTurn,
@@ -76,10 +86,16 @@ export const ChatPanel: React.FC<Props> = ({
 }) => {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [briefPills, setBriefPills] = useState<string[]>([]);
+  const [listening, setListening] = useState(false);
+  const [briefChips, setBriefChips] = useState<Array<{ field: string; label: string }>>([]);
   const [expandedExtras, setExpandedExtras] = useState<Record<string, boolean>>({});
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const recogRef = useRef<any>(null);
+
+  const hasSpeechSupport =
+    typeof window !== "undefined" &&
+    Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -90,27 +106,76 @@ export const ChatPanel: React.FC<Props> = ({
       .getBrief()
       .then((res) => {
         const crit = res?.brief?.criteria || {};
-        const pills: string[] = [];
+        const chips: Array<{ field: string; label: string }> = [];
         if (crit.areas?.status !== "missing" && Array.isArray(crit.areas?.value)) {
-          pills.push(crit.areas.value.join(", "));
+          chips.push({ field: "areas", label: crit.areas.value.join(", ") });
         }
         if (crit.budget_max_vnd?.status !== "missing" && crit.budget_max_vnd?.value != null) {
-          pills.push(`≤ ${formatVnd(crit.budget_max_vnd.value)}`);
+          chips.push({ field: "budget_max_vnd", label: `≤ ${formatVnd(crit.budget_max_vnd.value)}` });
         }
         if (crit.bedrooms?.status !== "missing" && crit.bedrooms?.value != null) {
-          pills.push(Number(crit.bedrooms.value) === 0 ? "Studio" : `${crit.bedrooms.value}PN`);
+          chips.push({
+            field: "bedrooms",
+            label: Number(crit.bedrooms.value) === 0 ? "Studio" : `${crit.bedrooms.value}PN`,
+          });
         }
         if (crit.pets?.status !== "missing" && Array.isArray(crit.pets?.value) && crit.pets.value.length) {
           const map: Record<string, string> = { cat: "mèo", dog: "chó" };
-          pills.push(`Nuôi ${crit.pets.value.map((p: string) => map[p] || p).join(", ")}`);
+          chips.push({
+            field: "pets",
+            label: `Nuôi ${crit.pets.value.map((p: string) => map[p] || p).join(", ")}`,
+          });
         }
         if (crit.commute_place?.status !== "missing" && crit.commute_place?.value?.name) {
-          pills.push(`Gần ${crit.commute_place.value.name}`);
+          chips.push({ field: "commute_place", label: `Gần ${crit.commute_place.value.name}` });
         }
-        setBriefPills(pills);
+        if (crit.size_min_m2?.status !== "missing" && crit.size_min_m2?.value != null) {
+          chips.push({ field: "size_min_m2", label: `≥ ${crit.size_min_m2.value}m²` });
+        }
+        setBriefChips(chips);
       })
       .catch(() => {});
   }, [refreshSignal]);
+
+  const handleRemoveBriefChip = async (field: string) => {
+    try {
+      await api.deleteBriefCriterion(field);
+      setBriefChips((prev) => prev.filter((c) => c.field !== field));
+      await onAfterTurn();
+      onToast("Đã bỏ tiêu chí lọc.");
+    } catch (e: any) {
+      onToast(e.message, true);
+    }
+  };
+
+  const handleToggleVoice = () => {
+    if (!hasSpeechSupport) return;
+    if (listening && recogRef.current) {
+      recogRef.current.stop();
+      setListening(false);
+      return;
+    }
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const recog = new SpeechRec();
+    recog.lang = "vi-VN";
+    recog.interimResults = false;
+    recog.maxAlternatives = 1;
+    recog.onstart = () => setListening(true);
+    recog.onend = () => setListening(false);
+    recog.onerror = () => {
+      setListening(false);
+      onToast("Không nhận được âm thanh từ micro.", true);
+    };
+    recog.onresult = (ev: any) => {
+      const transcript = ev.results?.[0]?.[0]?.transcript || "";
+      if (transcript) {
+        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        inputRef.current?.focus();
+      }
+    };
+    recogRef.current = recog;
+    recog.start();
+  };
 
   const toggleExtra = (key: string) => {
     setExpandedExtras((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -176,17 +241,35 @@ export const ChatPanel: React.FC<Props> = ({
       />
       <div className="composer-simple-foot">
         <span className="composer-subtle-note">
-          {briefPills.length > 0 && centered ? `Đang nhớ: ${briefPills.join(" · ")}` : ""}
+          {briefChips.length > 0 && centered
+            ? `Đang nhớ: ${briefChips.map((c) => c.label).join(" · ")}`
+            : listening
+            ? "Đang nghe giọng nói tiếng Việt..."
+            : ""}
         </span>
-        <button
-          className="send-btn"
-          type="submit"
-          aria-label="Tìm căn hộ"
-          disabled={loading || !input.trim()}
-        >
-          <IconSend size={15} />
-          <span>Tìm nhà</span>
-        </button>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {hasSpeechSupport && (
+            <button
+              type="button"
+              className={`mic-btn ${listening ? "listening" : ""}`}
+              aria-label={listening ? "Dừng ghi âm" : "Nhập bằng giọng nói tiếng Việt"}
+              title={listening ? "Dừng ghi âm" : "Nói nhu cầu tìm nhà (Tiếng Việt)"}
+              disabled={loading}
+              onClick={handleToggleVoice}
+            >
+              <IconMic size={15} />
+            </button>
+          )}
+          <button
+            className="send-btn"
+            type="submit"
+            aria-label="Tìm căn hộ"
+            disabled={loading || !input.trim()}
+          >
+            <IconSend size={15} />
+            <span>Tìm nhà</span>
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -255,11 +338,23 @@ export const ChatPanel: React.FC<Props> = ({
 
   return (
     <div className="chat-centered-column">
-      {briefPills.length > 0 && (
+      {briefChips.length > 0 && (
         <div className="active-criteria-bar">
-          <div className="active-criteria-pills">
-            <IconBookmark size={13} />
-            <span>{briefPills.join("  ·  ")}</span>
+          <div className="criteria-chips-scroll">
+            <IconBookmark size={13} className="criteria-chips-icon" />
+            {briefChips.map((ch) => (
+              <span key={ch.field} className="filter-chip-removable">
+                <span>{ch.label}</span>
+                <button
+                  type="button"
+                  aria-label={`Bỏ lọc ${ch.label}`}
+                  title={`Bỏ lọc ${ch.label}`}
+                  onClick={() => handleRemoveBriefChip(ch.field)}
+                >
+                  <IconX size={11} />
+                </button>
+              </span>
+            ))}
           </div>
           {onOpenMyProfile && (
             <button type="button" className="link-btn" onClick={onOpenMyProfile}>
@@ -304,74 +399,89 @@ export const ChatPanel: React.FC<Props> = ({
 
                   {item.data?.listings && item.data.listings.length > 0 && (
                     <div className="clean-listing-stack">
-                      {item.data.listings.map((l, idx) => (
-                        <div
-                          key={l.id}
-                          className={`clean-listing-row ${idx === 0 ? "is-top" : ""}`}
-                        >
-                          <div className="clean-listing-head">
-                            <div className="clean-listing-title-wrap">
-                              <span className={`clean-rank ${idx === 0 ? "is-top" : ""}`}>
-                                #{idx + 1}
-                              </span>
-                              <h3 className="clean-listing-title">{l.title}</h3>
-                            </div>
-                            <strong className="clean-listing-price">
-                              {formatVnd(l.price_vnd)}
-                              <span>/tháng</span>
-                            </strong>
-                          </div>
-
-                          <div className="clean-listing-addr">
-                            <IconMapPin size={13} />
-                            <span>{l.address_hint || l.area}</span>
-                          </div>
-
-                          <div className="clean-listing-foot">
-                            <div className="clean-listing-specs">
-                              <span>{l.bedrooms === 0 ? "Studio" : `${l.bedrooms}PN`}</span>
-                              <span>·</span>
-                              <span>{Math.round(l.size_m2)} m²</span>
-                              <span>·</span>
-                              <span>{PET_POLICY_LABEL[l.pet_policy] || l.pet_policy}</span>
-                              {l.distance_km_est != null && (
-                                <>
-                                  <span>·</span>
-                                  <span>
-                                    ~{l.distance_km_est} km{placeTarget ? ` tới ${placeTarget}` : ""}
-                                  </span>
-                                </>
-                              )}
+                      {item.data.listings.map((l, idx) => {
+                        const inCmp = compareIds.includes(l.id);
+                        return (
+                          <div
+                            key={l.id}
+                            className={`clean-listing-row clickable ${idx === 0 ? "is-top" : ""}`}
+                            onClick={() => onOpenDetail(l.id)}
+                          >
+                            <div className="clean-listing-head">
+                              <div className="clean-listing-title-wrap">
+                                <span className={`clean-rank ${idx === 0 ? "is-top" : ""}`}>
+                                  #{idx + 1}
+                                </span>
+                                <h3 className="clean-listing-title">{l.title}</h3>
+                              </div>
+                              <strong className="clean-listing-price">
+                                {formatVnd(l.price_vnd)}
+                                <span>/tháng</span>
+                              </strong>
                             </div>
 
-                            <button
-                              type="button"
-                              className="link-btn"
-                              disabled={loading}
-                              onClick={() =>
-                                sendMessage(`Cho mình xem chi tiết nội thất và chi phí điện nước căn ${l.id}`)
-                              }
-                            >
-                              <span>Chi tiết</span>
-                              <IconArrowRight size={11} />
-                            </button>
+                            <div className="clean-listing-addr">
+                              <IconMapPin size={13} />
+                              <span>{l.address_hint || l.area}</span>
+                            </div>
+
+                            <div className="clean-listing-foot">
+                              <div className="clean-listing-specs">
+                                <span>{l.bedrooms === 0 ? "Studio" : `${l.bedrooms}PN`}</span>
+                                <span>·</span>
+                                <span>{Math.round(l.size_m2)} m²</span>
+                                <span>·</span>
+                                <span>{PET_POLICY_LABEL[l.pet_policy] || l.pet_policy}</span>
+                                {l.distance_km_est != null && (
+                                  <>
+                                    <span>·</span>
+                                    <span>
+                                      ~{l.distance_km_est} km{placeTarget ? ` tới ${placeTarget}` : ""}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+
+                              <div
+                                style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  className={`subtle-chip-btn ${inCmp ? "active-chip" : ""}`}
+                                  onClick={() => onToggleCompare(l.id)}
+                                >
+                                  <IconScale size={11} />
+                                  <span>{inCmp ? "Đã chọn" : "So sánh"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="link-btn"
+                                  onClick={() => onOpenDetail(l.id)}
+                                >
+                                  <span>Chi tiết & Thực chi</span>
+                                  <IconArrowRight size={11} />
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
-                  {/* Progressive disclosure: Compare Table & Draft Preview tucked cleanly unless clicked */}
-                  {((item.data?.compare_table && item.data.compare_table.rows.length > 1) ||
+                  {/* Progressive disclosure: Instant 0-token Compare Matrix & Draft Preview */}
+                  {((item.data?.listings && item.data.listings.length >= 2) ||
                     item.data?.draft_preview) && (
                     <div className="progressive-toggles">
-                      {item.data?.compare_table && item.data.compare_table.rows.length > 1 && (
+                      {item.data?.listings && item.data.listings.length >= 2 && (
                         <button
                           type="button"
                           className="subtle-chip-btn"
-                          onClick={() => toggleExtra(cmpKey)}
+                          onClick={() => onCompareBatch(item.data!.listings.slice(0, 3).map((x) => x.id))}
                         >
-                          {expandedExtras[cmpKey] ? "Ẩn bảng so sánh" : "Xem bảng so sánh"}
+                          <IconScale size={12} />
+                          <span>So sánh đối đầu {Math.min(3, item.data.listings.length)} căn này</span>
                         </button>
                       )}
                       {item.data?.draft_preview && (

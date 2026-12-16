@@ -298,3 +298,84 @@ export interface ActiveScenarioGuide {
   note: string;
   prompts: Array<{ label: string; text: string }>;
 }
+
+export interface CostProfile {
+  rent_vnd: number;
+  electricity_rate_kwh: number;
+  electricity_is_state_rate: boolean;
+  electricity_source: string;
+  water_mode: "per_person" | "per_m3";
+  water_rate: number;
+  water_source: string;
+  management_fee_vnd: number;
+  management_source: string;
+  moto_parking_vnd: number;
+  moto_source: string;
+  car_parking_vnd: number;
+  car_source: string;
+  deposit_months: number;
+  deposit_label: string;
+  baseline_extras_vnd: number;
+  estimated_total_vnd: number;
+  move_in_cash_vnd: number;
+  disclosed_items_count: number;
+}
+
+export interface MarketBenchmark {
+  scope_label: string;
+  peer_count: number;
+  min_vnd: number;
+  median_vnd: number;
+  max_vnd: number;
+  price_per_m2: number;
+  median_price_per_m2: number;
+  diff_vs_median_pct: number;
+  position_pct: number;
+  level: "good" | "fair" | "high" | "warn";
+  verdict: string;
+}
+
+export interface TrustPassport {
+  score: number;
+  tier: "high" | "medium" | "low";
+  label: string;
+  checks: Array<{ passed: boolean; label: string; detail: string }>;
+}
+
+export interface PropertyInsights {
+  viewer: { role: string; user_id: string | null };
+  listing: ListingDTO;
+  cost_profile: CostProfile;
+  market_benchmark: MarketBenchmark;
+  trust_passport: TrustPassport;
+  nearest_places: Array<{ id: string; name: string; distance_km_est: number }>;
+  available_slots: string[];
+  in_shortlist: boolean;
+  is_contacted: boolean;
+}
+
+export interface SideBySideComparison {
+  commute_place_name: string | null;
+  items: Array<{
+    listing: ListingDTO;
+    cost_profile: CostProfile;
+    market_benchmark: MarketBenchmark;
+    trust_passport: TrustPassport;
+    commute_distance_km_est: number | null;
+    nearest_places: Array<{ id: string; name: string; distance_km_est: number }>;
+  }>;
+  best: {
+    lowest_rent: string | null;
+    lowest_total_cost: string | null;
+    lowest_price_per_m2: string | null;
+    largest_size: string | null;
+    highest_trust: string | null;
+    closest_commute: string | null;
+  };
+  verdicts: Array<{
+    badge: string;
+    listing_id: string;
+    title: string;
+    reason: string;
+  }>;
+}

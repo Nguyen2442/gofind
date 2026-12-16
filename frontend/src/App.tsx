@@ -2,10 +2,13 @@ import React, { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { BriefPanel } from "./components/BriefPanel";
 import { ChatItem, ChatPanel } from "./components/ChatPanel";
+import { CompareModal } from "./components/CompareModal";
 import { HistoryPanel } from "./components/HistoryPanel";
+import { IconScale, IconX } from "./components/Icons";
 import { JudgeBar, TabId } from "./components/JudgeBar";
 import { ListingsPanel } from "./components/ListingsPanel";
 import { PlanPanel } from "./components/PlanPanel";
+import { PropertyDetailDrawer } from "./components/PropertyDetailDrawer";
 import { QuickConnectModal } from "./components/QuickConnectModal";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { ActiveScenarioGuide, HealthState, HistorySessionMessage, PendingActionCard } from "./types";
@@ -16,6 +19,9 @@ export const App: React.FC = () => {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [chatItems, setChatItems] = useState<ChatItem[]>([]);
   const [scenarioGuide, setScenarioGuide] = useState<ActiveScenarioGuide | null>(null);
+  const [detailListingId, setDetailListingId] = useState<string | null>(null);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [quickConnectOpen, setQuickConnectOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(null);
@@ -161,6 +167,29 @@ export const App: React.FC = () => {
     []
   );
 
+  const handleToggleCompare = useCallback(
+    (listingId: string) => {
+      setCompareIds((prev) => {
+        if (prev.includes(listingId)) {
+          return prev.filter((x) => x !== listingId);
+        }
+        if (prev.length >= 3) {
+          showToast("Chỉ so sánh tối đa 3 căn cùng lúc. Hãy gỡ bớt 1 căn trước.", true);
+          return prev;
+        }
+        return [...prev, listingId];
+      });
+    },
+    [showToast]
+  );
+
+  const handleCompareBatch = useCallback((ids: string[]) => {
+    const clean = Array.from(new Set(ids)).slice(0, 3);
+    if (clean.length < 2) return;
+    setCompareIds(clean);
+    setCompareOpen(true);
+  }, []);
+
   return (
     <div className="app-shell">
       <JudgeBar
@@ -190,9 +219,13 @@ export const App: React.FC = () => {
             sessionId={sessionId}
             items={chatItems}
             refreshSignal={refreshSignal}
+            compareIds={compareIds}
             scenarioGuide={scenarioGuide}
             onDismissScenarioGuide={() => setScenarioGuide(null)}
             onOpenMyProfile={() => setTab("history")}
+            onOpenDetail={setDetailListingId}
+            onToggleCompare={handleToggleCompare}
+            onCompareBatch={handleCompareBatch}
             onAppendItems={(next, newSid) => {
               setSessionId(newSid);
               setChatItems((prev) => [...prev, ...next]);
@@ -207,10 +240,12 @@ export const App: React.FC = () => {
           <HistoryPanel
             refreshSignal={refreshSignal}
             activeSessionId={sessionId}
+            compareIds={compareIds}
             onRefreshHealth={refreshHealth}
             onResumeSession={handleResumeSession}
             onLaunchScenarioInChat={handleLaunchScenarioInChat}
-            onAskListingInChat={handleAskListingInChat}
+            onOpenDetail={setDetailListingId}
+            onToggleCompare={handleToggleCompare}
             onToast={showToast}
           />
         )}
@@ -218,12 +253,70 @@ export const App: React.FC = () => {
         {tab === "listings" && (
           <ListingsPanel
             refreshSignal={refreshSignal}
-            onAskListing={handleAskListingInChat}
+            compareIds={compareIds}
+            onOpenDetail={setDetailListingId}
+            onToggleCompare={handleToggleCompare}
             onToast={showToast}
           />
         )}
         {tab === "settings" && <SettingsPanel onUpdated={refreshHealth} onToast={showToast} />}
       </main>
+
+      {/* Floating Compare Dock when 1-3 apartments selected */}
+      {compareIds.length > 0 && !compareOpen && (
+        <div className="compare-dock" role="region" aria-label="Khay so sánh căn hộ">
+          <div className="compare-dock-info">
+            <IconScale size={15} />
+            <span>
+              Đang chọn <strong>{compareIds.length}/3</strong> căn để so sánh
+            </span>
+          </div>
+          <div className="compare-dock-actions">
+            <button
+              type="button"
+              className="btn primary sm"
+              disabled={compareIds.length < 2}
+              onClick={() => setCompareOpen(true)}
+            >
+              {compareIds.length < 2 ? "Chọn thêm 1 căn" : `So sánh ${compareIds.length} căn`}
+            </button>
+            <button
+              type="button"
+              className="icon-tiny"
+              aria-label="Xóa danh sách so sánh"
+              onClick={() => setCompareIds([])}
+            >
+              <IconX size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <PropertyDetailDrawer
+        listingId={detailListingId}
+        sessionId={sessionId}
+        isInCompare={Boolean(detailListingId && compareIds.includes(detailListingId))}
+        onClose={() => setDetailListingId(null)}
+        onToggleCompare={handleToggleCompare}
+        onAskInChat={handleAskListingInChat}
+        onRefresh={refreshHealth}
+        onToast={showToast}
+      />
+
+      <CompareModal
+        open={compareOpen}
+        listingIds={compareIds}
+        onClose={() => setCompareOpen(false)}
+        onRemoveId={(id) => {
+          setCompareIds((prev) => {
+            const next = prev.filter((x) => x !== id);
+            if (next.length < 2) setCompareOpen(false);
+            return next;
+          });
+        }}
+        onOpenDetail={setDetailListingId}
+        onToast={showToast}
+      />
 
       <QuickConnectModal
         open={quickConnectOpen}

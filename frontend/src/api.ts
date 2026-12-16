@@ -65,6 +65,18 @@ export const api = {
   deleteKey: () => request<any>("/api/settings/llm/key", { method: "DELETE" }),
   testConnection: () => request<any>("/api/settings/llm/test", { method: "POST" }),
   getListings: () => request<any>("/api/listings"),
+  getListingInsights: (listingId: string) =>
+    request<any>(`/api/listings/${encodeURIComponent(listingId)}/insights`),
+  compareListings: (listingIds: string[]) =>
+    request<any>("/api/listings/compare", {
+      method: "POST",
+      body: JSON.stringify({ listing_ids: listingIds }),
+    }),
+  quickBookListing: (listingId: string, slot: string, sessionId?: string | null) =>
+    request<any>(`/api/listings/${encodeURIComponent(listingId)}/quick-book`, {
+      method: "POST",
+      body: JSON.stringify({ slot, session_id: sessionId || null }),
+    }),
   importListings: (payload: any, mode: "append" | "replace") =>
     request<any>(`/api/admin/listings?mode=${mode}`, {
       method: "POST",

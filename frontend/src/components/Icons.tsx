@@ -219,6 +219,25 @@ export const IconPlay: React.FC<IconProps> = ({ size = 13, className }) => (
   </svg>
 );
 
+export const IconMic: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg {...base(size)} className={className}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11a6.5 6.5 0 0 0 13 0" />
+    <path d="M12 17.5V21" />
+    <path d="M8.5 21h7" />
+  </svg>
+);
+
+export const IconScale: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...base(size)} className={className}>
+    <path d="M12 3v18" />
+    <path d="M5 7h14" />
+    <path d="m5 7-2.5 6h5L5 7Z" />
+    <path d="m19 7-2.5 6h5L19 7Z" />
+    <path d="M8 21h8" />
+  </svg>
+);
+
 export const IconBrandMark: React.FC<IconProps> = ({ size = 20, className }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
     <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" stroke="currentColor" strokeWidth="1.7" />

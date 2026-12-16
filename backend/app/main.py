@@ -14,7 +14,7 @@ from app.infrastructure.actions.gateway import ActionGatewayError
 from app.infrastructure.llm.keyvault import install_log_redactors, key_vault, sanitize_secret_text
 from app.infrastructure.persistence.db import db
 from app.infrastructure.persistence.importer import seed_if_empty
-from app.interfaces.http.routes import actions, admin, brief, chat, history, plans, settings
+from app.interfaces.http.routes import actions, admin, brief, chat, history, insights, plans, settings
 
 logging.basicConfig(
     level=logging.INFO,
@@ -85,6 +85,7 @@ def create_app() -> FastAPI:
     application.include_router(chat.router)
     application.include_router(brief.router)
     application.include_router(history.router)
+    application.include_router(insights.router)
     application.include_router(actions.router)
     application.include_router(plans.router)
     application.include_router(settings.router)

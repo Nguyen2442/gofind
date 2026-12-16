@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, formatSlotShort, formatVnd } from "../api";
 import { ListingDTO } from "../types";
-import { IconArrowRight, IconBookmark, IconClock, IconMapPin } from "./Icons";
+import { IconArrowRight, IconBookmark, IconClock, IconMapPin, IconScale } from "./Icons";
 
 interface Props {
   refreshSignal: number;
-  onAskListing?: (listingId: string) => void;
+  compareIds: string[];
+  onOpenDetail: (listingId: string) => void;
+  onToggleCompare: (listingId: string) => void;
   onToast: (msg: string, isError?: boolean) => void;
 }
 
@@ -18,7 +20,13 @@ const PET_LABELS: Record<string, string> = {
   unknown: "Thú cưng: hỏi chủ",
 };
 
-export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onAskListing, onToast }) => {
+export const ListingsPanel: React.FC<Props> = ({
+  refreshSignal,
+  compareIds,
+  onOpenDetail,
+  onToggleCompare,
+  onToast,
+}) => {
   const [data, setData] = useState<{ viewer: any; count: number; listings: ListingDTO[] } | null>(null);
   const [shortlist, setShortlist] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -154,8 +162,13 @@ export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onAskListing, on
             <div className="explore-grid">
               {shown.map((l) => {
                 const isSaved = savedSet.has(l.id);
+                const inCmp = compareIds.includes(l.id);
                 return (
-                  <article key={l.id} className="property-card">
+                  <article
+                    key={l.id}
+                    className="property-card clickable"
+                    onClick={() => onOpenDetail(l.id)}
+                  >
                     <div className="listing-item-top">
                       <span className="tag confirmed">{l.area}</span>
                       <div className="listing-price-block">
@@ -181,7 +194,7 @@ export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onAskListing, on
 
                     <p className="property-card-desc">{l.description}</p>
 
-                    <div className="listing-foot">
+                    <div className="listing-foot" onClick={(e) => e.stopPropagation()}>
                       <div className="owner-line">
                         <span>{l.contact.name}</span>
                         <code className="phone-code">{l.contact.phone}</code>
@@ -193,24 +206,32 @@ export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onAskListing, on
                         </div>
                       )}
                       <div className="listing-foot-row" style={{ marginTop: 6 }}>
-                        <button
-                          type="button"
-                          className={`btn xs ${isSaved ? "subtle" : "ghost"}`}
-                          onClick={() => handleToggleSave(l.id)}
-                        >
-                          <IconBookmark size={12} />
-                          <span>{isSaved ? "Đã lưu" : "Lưu tin"}</span>
-                        </button>
-                        {onAskListing && (
+                        <div style={{ display: "inline-flex", gap: 6 }}>
                           <button
                             type="button"
-                            className="btn primary xs"
-                            onClick={() => onAskListing(l.id)}
+                            className={`btn xs ${isSaved ? "subtle" : "ghost"}`}
+                            onClick={() => handleToggleSave(l.id)}
                           >
-                            <span>Hỏi & hẹn xem</span>
-                            <IconArrowRight size={11} />
+                            <IconBookmark size={12} />
+                            <span>{isSaved ? "Đã lưu" : "Lưu"}</span>
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            className={`btn xs ${inCmp ? "primary" : "ghost"}`}
+                            onClick={() => onToggleCompare(l.id)}
+                          >
+                            <IconScale size={12} />
+                            <span>{inCmp ? "Đã chọn" : "So sánh"}</span>
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn primary xs"
+                          onClick={() => onOpenDetail(l.id)}
+                        >
+                          <span>Chi tiết & Thực chi</span>
+                          <IconArrowRight size={11} />
+                        </button>
                       </div>
                     </div>
                   </article>
