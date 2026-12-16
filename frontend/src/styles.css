@@ -1,50 +1,55 @@
 :root {
-  /* Modern PropTech Real-Estate Palette: Architectural Forest Emerald & Soft Stone */
-  --canvas: #f5f7f6;
+  /* Optimal Real Estate / PropTech Palette (Trust Teal-Blue + Warm Gold Accent + Crisp Daylight White) */
+  --canvas: #f8fafc;
   --surface: #ffffff;
-  --surface-subtle: #edf2ef;
-  --surface-hover: #e2ebe6;
-  --border: #dce5e0;
-  --border-strong: #bfd0c6;
+  --surface-subtle: #f1f5f9;
+  --surface-hover: #e2e8f0;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
 
-  --ink: #111c16;
-  --ink-secondary: #485950;
-  --ink-muted: #74857c;
+  --ink: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
 
-  --accent: #14532d;
-  --accent-hover: #0f3f22;
-  --accent-soft: #eaf4ee;
-  --accent-border: #bddbc8;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: #f0fdfa;
+  --accent-border: #99f6e4;
 
-  /* Muted Semantic Tones */
-  --ok-bg: #eaf4ee;
-  --ok-text: #14532d;
-  --ok-border: #c3dfd0;
+  --gold: #d97706;
+  --gold-text: #92400e;
+  --gold-soft: #fef3c7;
+  --gold-border: #fde68a;
 
-  --info-bg: #edf3f8;
-  --info-text: #1e4e73;
-  --info-border: #cde0ef;
+  /* Semantic Tones */
+  --ok-bg: #ecfdf5;
+  --ok-text: #047857;
+  --ok-border: #a7f3d0;
 
-  --warn-bg: #fef6e4;
-  --warn-text: #8a5808;
-  --warn-border: #edd9ad;
+  --info-bg: #f0f9ff;
+  --info-text: #0369a1;
+  --info-border: #bae6fd;
 
-  --danger-bg: #fceeee;
-  --danger-text: #992b2b;
-  --danger-border: #f1cece;
+  --warn-bg: #fffbeb;
+  --warn-text: #b45309;
+  --warn-border: #fde68a;
+
+  --danger-bg: #fef2f2;
+  --danger-text: #b91c1c;
+  --danger-border: #fecaca;
 
   /* Typography */
   --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-editorial: "Newsreader", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Geometry & Restraint */
+  /* Geometry & Crisp Daylight Shadows */
   --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --shadow-whisper: 0 1px 2px rgba(23, 22, 20, 0.03), 0 4px 14px rgba(23, 22, 20, 0.035);
-  --shadow-overlay: 0 12px 36px rgba(23, 22, 20, 0.12);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --shadow-whisper: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.045);
+  --shadow-overlay: 0 14px 40px rgba(15, 23, 42, 0.14);
 
   /* Z-index scale */
   --z-header: 20;
@@ -125,7 +130,7 @@ textarea {
   top: 0;
   z-index: var(--z-header);
   height: 56px;
-  background: rgba(245, 247, 246, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
@@ -279,11 +284,11 @@ textarea {
 }
 
 .live-dot.live {
-  background: #2f7d4b;
+  background: #10b981;
 }
 
 .live-dot.mock {
-  background: #c48823;
+  background: #f59e0b;
 }
 
 /* ============================================================
@@ -309,7 +314,7 @@ textarea {
 
 .btn:hover:not(:disabled) {
   background: var(--surface-subtle);
-  border-color: #bdb6aa;
+  border-color: var(--border-strong);
 }
 
 .btn:active:not(:disabled) {
@@ -933,7 +938,7 @@ textarea {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--ink-muted);
-  background: #faf9f6;
+  background: var(--surface-subtle);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -950,7 +955,7 @@ textarea {
 }
 
 .minimal-table tbody tr:hover {
-  background: #fbfaf8;
+  background: #f8fafc;
 }
 
 .minimal-table th.num,
@@ -1057,7 +1062,7 @@ textarea {
 
 .confirm-slip.executed {
   border-left-color: var(--ok-text);
-  background: #fcfdfb;
+  background: #f8fdfb;
 }
 
 .confirm-slip.cancelled {
@@ -2284,7 +2289,7 @@ kbd {
 .skel-line {
   height: 12px;
   border-radius: 4px;
-  background: #e6e3dc;
+  background: #e2e8f0;
   animation: pulseFade 1.3s ease-in-out infinite;
 }
 
@@ -2308,7 +2313,7 @@ kbd {
 .skel-card {
   height: 112px;
   border-radius: var(--radius-md);
-  background: #e6e3dc;
+  background: #e2e8f0;
   animation: pulseFade 1.3s ease-in-out infinite;
 }
 
@@ -3418,6 +3423,7 @@ kbd {
 
 .clean-listing-row.is-top {
   border-color: var(--accent-border);
+  box-shadow: inset 3px 0 0 var(--gold), var(--shadow-whisper);
 }
 
 .clean-listing-head {
@@ -3442,7 +3448,11 @@ kbd {
 }
 
 .clean-rank.is-top {
-  color: var(--accent);
+  color: var(--gold-text);
+  background: var(--gold-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
 }
 
 .clean-listing-title {

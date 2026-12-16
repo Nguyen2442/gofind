@@ -221,8 +221,8 @@ export const IconPlay: React.FC<IconProps> = ({ size = 13, className }) => (
 
 export const IconBrandMark: React.FC<IconProps> = ({ size = 20, className }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-    <rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" strokeWidth="1.6" />
+    <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" stroke="currentColor" strokeWidth="1.7" />
     <path d="M7.5 14.5V10.5L12 7.2L16.5 10.5V16.5H13.5V12.5H10.5V16.5H7.5V14.5Z" fill="currentColor" />
-    <circle cx="16.2" cy="7.4" r="1.4" fill="var(--accent, #B4532A)" />
+    <circle cx="16.4" cy="7.3" r="1.5" fill="var(--gold, #D97706)" />
   </svg>
 );
