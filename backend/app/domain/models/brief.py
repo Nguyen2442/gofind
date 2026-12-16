@@ -110,6 +110,38 @@ class SearchBrief(BaseModel):
                 parts.append(f"m2>={val}({st})")
         return ";".join(parts) if parts else "empty"
 
+    def human_summary(self) -> str:
+        """Natural Vietnamese summary for user-facing replies (never exposes compact LLM codes)."""
+        parts: list[str] = []
+        pet_vi = {"cat": "mèo", "dog": "chó"}
+        for f in BRIEF_FIELDS:
+            c = self.criteria.get(f)
+            if not c or c.status == "missing" or c.value is None:
+                continue
+            val = c.value
+            if f == "areas" and isinstance(val, list):
+                parts.append(", ".join(str(x) for x in val))
+            elif f == "budget_max_vnd":
+                parts.append(f"tối đa {val / 1_000_000:g} triệu")
+            elif f == "budget_min_vnd":
+                parts.append(f"từ {val / 1_000_000:g} triệu")
+            elif f == "bedrooms":
+                if int(val) == 0:
+                    parts.append("Studio")
+                else:
+                    prefix = "từ " if c.match == "gte" else ""
+                    parts.append(f"{prefix}{val} phòng ngủ")
+            elif f == "pets" and isinstance(val, list):
+                parts.append("nuôi " + ", ".join(pet_vi.get(str(x), str(x)) for x in val))
+            elif f == "commute_place":
+                name = val.get("name", val) if isinstance(val, dict) else val
+                parts.append(f"gần {name}")
+            elif f == "move_in_date":
+                parts.append(f"chuyển vào {val}")
+            elif f == "size_min_m2":
+                parts.append(f"từ {val}m²")
+        return " · ".join(parts) if parts else "chưa đặt tiêu chí"
+
 
 class UserMemoryRecord(BaseModel):
     user_id: str

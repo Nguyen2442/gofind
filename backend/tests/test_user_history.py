@@ -70,7 +70,7 @@ def test_returning_renter_unseen_filtering_and_zero_token_recall(client: TestCli
     r_mem = client.post("/api/chat", json={"session_id": sid, "text": "Bạn đang nhớ gì về tôi?"}).json()
     assert r_mem["fastpath_used"] is True
     assert r_mem["turn_tokens"]["total_tokens"] == 0
-    assert "R001" in r_mem["assistant_text"]
+    assert "Nhu cầu tìm nhà" in r_mem["assistant_text"]
 
     # 3. "Tôi đã xem những căn nào rồi?" -> 0 tokens, returns masked seen cards!
     r_seen = client.post("/api/chat", json={"session_id": sid, "text": "Tôi đã xem những căn nào rồi?"}).json()

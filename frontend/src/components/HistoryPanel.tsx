@@ -279,20 +279,20 @@ export const HistoryPanel: React.FC<Props> = ({
     <div className="page-shell">
       <header className="page-header">
         <div>
-          <p className="page-kicker">HOẠT ĐỘNG CÁ NHÂN · {activeUserId}</p>
+          <p className="page-kicker">HOẠT ĐỘNG CÁ NHÂN</p>
           <h1 className="page-title">Lịch sử tìm nhà & Căn hộ đã lưu</h1>
           <p className="page-desc">
-            Xem lại các cuộc trò chuyện trước, danh sách căn hộ đã lưu và lịch hẹn xem nhà của bạn.
+            Xem lại các cuộc trò chuyện trước, danh sách căn hộ yêu thích và lịch hẹn xem nhà của bạn.
           </p>
         </div>
         <div className="page-header-actions">
           <button
             type="button"
-            className={`btn sm ${labOpen ? "primary" : "subtle"}`}
+            className={`btn sm ${labOpen ? "primary" : "ghost"}`}
             onClick={() => setLabOpen((v) => !v)}
           >
             <IconSliders size={13} />
-            <span>{labOpen ? "Thu gọn kịch bản mẫu" : "Kịch bản mẫu & Đổi User (6)"}</span>
+            <span>{labOpen ? "Đóng dữ liệu mẫu" : "Dữ liệu lịch sử mẫu"}</span>
           </button>
         </div>
       </header>

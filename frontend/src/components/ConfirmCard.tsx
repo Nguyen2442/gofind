@@ -70,8 +70,8 @@ export const ConfirmCard: React.FC<Props> = ({
       await onAfterConfirm();
       onToast(
         isBook
-          ? `Đã đặt lịch xem nhà thành công (${res.audit_id}).`
-          : `Đã gửi tin nhắn tới chủ nhà (${res.audit_id}).`
+          ? "Đã đặt lịch xem nhà thành công."
+          : "Đã gửi tin nhắn tới chủ nhà."
       );
     } catch (e: any) {
       onToast(e.message, true);

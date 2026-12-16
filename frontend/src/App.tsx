@@ -88,7 +88,7 @@ export const App: React.FC = () => {
         setTab("chat");
         await refreshHealth();
         showToast(
-          `Đã khôi phục phiên ${detail.session_id} (${targetUserId}) với ${restored.length} tin nhắn.`
+          `Đã mở lại cuộc trò chuyện trước (${restored.length} tin nhắn).`
         );
       } catch (e: any) {
         showToast(e.message, true);
@@ -147,7 +147,7 @@ export const App: React.FC = () => {
             if (linkedUpdate && c.action_id === linkedUpdate.supersedes_action_id) {
               return {
                 ...linkedUpdate,
-                revised_notice: "Giờ hẹn đã tự đồng bộ vào tin nhắn (0 token) — cần xác nhận lại.",
+                revised_notice: "Giờ hẹn mới đã được cập nhật vào tin nhắn gửi chủ nhà — vui lòng xác nhận lại.",
               };
             }
             return c;

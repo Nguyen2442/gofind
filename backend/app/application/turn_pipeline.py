@@ -373,8 +373,8 @@ class TurnPipeline:
                 chat_reply = "Không có chi ạ! Khi nào cần lọc thêm căn mới, so sánh khoảng cách hoặc hẹn lịch xem nhà, bạn cứ nhắn mình nhé."
             elif compact_cur != "empty":
                 chat_reply = (
-                    f"Chào bạn! Mình vẫn đang ghi nhớ bộ tiêu chí của bạn ({compact_cur}). "
-                    "Bạn muốn xem các tin mới đăng, đổi khu vực/ngân sách, hay so sánh thêm căn nào không?"
+                    f"Chào bạn! Mình vẫn đang lưu nhu cầu tìm nhà của bạn ({brief.human_summary()}). "
+                    "Bạn muốn xem các căn mới đăng, đổi khu vực/ngân sách, hay so sánh thêm căn nào không?"
                 )
             else:
                 sample_areas = self._repo.get_distinct_areas(only_active=True)[:6]
@@ -758,8 +758,8 @@ class TurnPipeline:
             peers = [x["price_vnd"] for x in all_active if not areas_cur or x["area"] in areas_cur]
             median_vnd = sorted(peers)[len(peers) // 2] if peers else 11_000_000
             guidance = (
-                f"Mức giá trung vị các căn tương tự trong dữ liệu hiện là {format_vnd_vi(median_vnd)}/tháng. "
-                "Thương lượng là tính năng thiết kế (nháp T1); bạn có thể đề xuất mức giá mong muốn hoặc kỳ hạn thuê dài để mình soạn nháp tin nhắn thương lượng (chỉ gửi khi bạn xác nhận T2)."
+                f"Mức giá trung vị các căn tương tự hiện vào khoảng {format_vnd_vi(median_vnd)}/tháng. "
+                "Bạn có thể cho mình biết mức giá mong muốn hoặc thời hạn thuê dài hạn (12–24 tháng) để mình soạn sẵn tin nhắn trao đổi với chủ nhà."
             )
             self._plans.update_subtask(plan_id, "S3", status="done", output={"decision": "DO_T1_DRAFT", "guidance": guidance}, started=True, finished=True)
             self._plans.update_plan_status(plan_id, status="done", duration_ms=int((time.perf_counter() - t0) * 1000))
@@ -1233,19 +1233,18 @@ class TurnPipeline:
                     if x["id"] not in mem.seen_listing_ids:
                         mem.seen_listing_ids.append(x["id"])
                 mem.last_search_at = clock.now_iso()
-                stale_note = " (một số tiêu chí đã quá hạn >30 ngày, xem giả định bên dưới)" if stale_fields else ""
                 txt = (
-                    f"Có {len(top)} căn mới chưa xem khớp tiêu chí đã lưu của bạn ({brief.compact()}){stale_note}."
+                    f"Mình tìm thấy {len(top)} căn mới chưa xem phù hợp với nhu cầu của bạn ({brief.human_summary()})."
                     if has_any_brief
-                    else f"Có {len(top)} tin đăng mới chưa xem trong hệ thống."
+                    else f"Hiện có {len(top)} căn hộ mới chưa xem để bạn tham khảo."
                 )
                 question = None
             else:
                 since_str = mem.last_search_at[:16].replace("T", " ") if mem.last_search_at else "lần tìm gần nhất"
                 txt = (
-                    f"Chưa có căn mới nào chưa xem kể từ {since_str} khớp tiêu chí đã lưu ({brief.compact()})."
+                    f"Hiện chưa có thêm căn mới nào chưa xem kể từ {since_str} khớp với nhu cầu ({brief.human_summary()})."
                     if has_any_brief
-                    else "Chưa có căn mới nào chưa xem."
+                    else "Hiện chưa có thêm căn mới nào chưa xem."
                 )
                 relax = self._compute_relax_options(brief, viewer)
                 cands = detect_ambiguities(
@@ -1267,7 +1266,7 @@ class TurnPipeline:
 
         # 1b. Recall stored Search Brief / User Memory (0 tokens!)
         if fp_type == "recall_memory":
-            status_vi = {"confirmed": "đã chốt", "inferred": "suy luận", "stale": "quá hạn"}
+            status_vi = {"confirmed": "đang áp dụng", "inferred": "gợi ý", "stale": "cần xem lại"}
             lines: list[str] = []
             stale_fields: list[str] = []
             for f, c in brief.criteria.items():
@@ -1277,7 +1276,7 @@ class TurnPipeline:
                 if f in ("budget_max_vnd", "budget_min_vnd"):
                     v_str = format_vnd_vi(c.value)
                 elif f == "bedrooms":
-                    v_str = "Studio" if int(c.value) == 0 else f"{c.value}PN"
+                    v_str = "Studio" if int(c.value) == 0 else f"{c.value} phòng ngủ"
                 elif f == "size_min_m2":
                     v_str = f"từ {c.value}m²"
                 elif isinstance(c.value, list):
@@ -1286,16 +1285,17 @@ class TurnPipeline:
                     v_str = str(c.value["name"])
                 else:
                     v_str = str(c.value)
-                lines.append(f"{lbl}: {v_str} ({status_vi.get(c.status, c.status)})")
+                suffix = f" ({status_vi[c.status]})" if c.status != "confirmed" else ""
+                lines.append(f"{lbl}: {v_str}{suffix}")
                 if c.status == "stale":
                     stale_fields.append(f)
 
             act = self._gateway.list_bookings_and_outbox(user_id=user_id)
             if not lines:
                 txt = (
-                    f"Hiện bộ nhớ của tài khoản {user_id} đang trống (chưa lưu tiêu chí tìm nhà nào). "
-                    f"Lịch sử hoạt động: {len(mem.seen_listing_ids)} tin đã xem, {len(mem.shortlist)} shortlist, "
-                    f"{len(act['bookings'])} lịch hẹn."
+                    f"Bạn chưa lưu tiêu chí tìm nhà nào. "
+                    f"Hoạt động gần đây: {len(mem.seen_listing_ids)} căn đã xem, {len(mem.shortlist)} căn đã lưu, "
+                    f"{len(act['bookings'])} lịch hẹn xem nhà."
                 )
                 question = None
             else:
@@ -1303,13 +1303,13 @@ class TurnPipeline:
                 if brief.conflicts:
                     c0 = brief.conflicts[0]
                     conflict_note = (
-                        f" Đang có {len(brief.conflicts)} mâu thuẫn chờ chốt "
-                        f"({FIELD_LABELS_VI.get(c0.field, c0.field)}: {format_vnd_vi(c0.confirmed_value)} vs {format_vnd_vi(c0.candidate_value)})."
+                        f" Hiện có tiêu chí cần bạn xác nhận lại "
+                        f"({FIELD_LABELS_VI.get(c0.field, c0.field)}: {format_vnd_vi(c0.confirmed_value)} hay {format_vnd_vi(c0.candidate_value)})."
                     )
                 txt = (
-                    f"Hồ sơ {user_id} (Search Brief v{brief.version}) đang lưu: {'; '.join(lines)}. "
-                    f"Hoạt động: {len(mem.seen_listing_ids)} tin đã xem, {len(mem.shortlist)} shortlist, "
-                    f"{len(act['bookings'])} lịch xem nhà, {len(act['outbox'])} tin nhắn đã gửi.{conflict_note}"
+                    f"Nhu cầu tìm nhà bạn đang lưu: {'; '.join(lines)}. "
+                    f"Bạn đã xem {len(mem.seen_listing_ids)} căn, lưu {len(mem.shortlist)} căn yêu thích và có "
+                    f"{len(act['bookings'])} lịch xem nhà.{conflict_note}"
                 )
                 question = None
                 if brief.conflicts:
@@ -1357,18 +1357,17 @@ class TurnPipeline:
                 session.focus_listing_id = items[0]["id"]
             if scope == "shortlist":
                 txt = (
-                    f"Shortlist của {user_id} hiện có {len(items)} căn: {', '.join(x['id'] for x in items)}. "
-                    "Bạn có thể gõ 'Căn thứ 1 đi' hoặc hỏi chi tiết từng căn."
+                    f"Danh sách yêu thích của bạn hiện có {len(items)} căn. "
+                    "Bạn có thể chọn xem chi tiết hoặc hẹn lịch xem từng căn bên dưới."
                     if items
-                    else f"Tài khoản {user_id} chưa có căn nào trong shortlist."
+                    else "Bạn chưa lưu căn hộ nào vào danh sách yêu thích."
                 )
             else:
                 txt = (
-                    f"Tài khoản {user_id} đã xem {len(items)} tin ({', '.join(x['id'] for x in items[:8])}"
-                    f"{'...' if len(items) > 8 else ''}). "
-                    f"Trong đó có {len(mem.shortlist)} căn trong shortlist và {len(mem.contacted_ids)} căn đã liên hệ."
+                    f"Bạn đã xem {len(items)} căn hộ gần đây "
+                    f"(đã lưu {len(mem.shortlist)} căn yêu thích và liên hệ {len(mem.contacted_ids)} căn)."
                     if items
-                    else f"Tài khoản {user_id} chưa có lịch sử xem tin nào."
+                    else "Bạn chưa có lịch sử xem căn hộ nào."
                 )
             return self._build_response(
                 session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
@@ -1386,16 +1385,16 @@ class TurnPipeline:
             parts: list[str] = []
             if bookings:
                 b_items = [
-                    f"{b['listing_id']} lúc {format_slot_vi(b['slot'])} ({b['id']})"
+                    f"căn {b['listing_id']} lúc {format_slot_vi(b['slot'])}"
                     for b in bookings[:5]
                 ]
-                parts.append(f"{len(bookings)} lịch xem nhà đã chốt: " + "; ".join(b_items))
+                parts.append(f"Bạn có {len(bookings)} lịch xem nhà đã hẹn: " + "; ".join(b_items))
                 for b in bookings[:5]:
                     if b["listing_id"] not in ref_ids:
                         ref_ids.append(b["listing_id"])
             if outbox:
-                o_items = [f"{o['listing_id']} ({o['id']})" for o in outbox[:5]]
-                parts.append(f"{len(outbox)} tin nhắn đã gửi chủ nhà: " + ", ".join(o_items))
+                o_items = [f"căn {o['listing_id']}" for o in outbox[:5]]
+                parts.append(f"đã gửi {len(outbox)} tin nhắn cho chủ nhà ({', '.join(o_items)})")
                 for o in outbox[:5]:
                     if o["listing_id"] not in ref_ids:
                         ref_ids.append(o["listing_id"])
@@ -1404,9 +1403,9 @@ class TurnPipeline:
                 session.last_results = [x["id"] for x in items]
                 session.focus_listing_id = items[0]["id"]
             txt = (
-                f"Lịch sử giao dịch của {user_id}: " + ". ".join(parts) + "."
+                ". ".join(parts) + "."
                 if parts
-                else f"Tài khoản {user_id} chưa có lịch xem nhà hoặc tin nhắn nào đã xác nhận gửi chủ nhà."
+                else "Bạn chưa có lịch hẹn xem nhà hoặc tin nhắn nào đã gửi chủ nhà."
             )
             return self._build_response(
                 session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
@@ -1467,7 +1466,7 @@ class TurnPipeline:
             label = FIELD_LABELS_VI.get(field, field)
             return self._build_response(
                 session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
-                assistant_text=f"Đã xóa tiêu chí '{label}' khỏi Search Brief của bạn.",
+                assistant_text=f"Đã bỏ tiêu chí '{label}' khỏi nhu cầu tìm nhà của bạn.",
                 listings=[], compare_table=None, question=None,
                 assumptions=[], draft_preview=None, pending_actions=[],
                 plan_id=session.current_plan_id, turn_tokens=zero_tokens,
@@ -1498,9 +1497,9 @@ class TurnPipeline:
                         promoted.append(FIELD_LABELS_VI.get(f, f))
             session.pending_question = None
             txt = (
-                f"Đã xác nhận và làm mới {len(promoted)} tiêu chí quá hạn ({', '.join(promoted)}) về trạng thái đã chốt (0 token)."
+                f"Đã xác nhận giữ lại {len(promoted)} tiêu chí ({', '.join(promoted)}) để tiếp tục tìm nhà cho bạn."
                 if promoted
-                else "Không còn tiêu chí nào ở trạng thái quá hạn."
+                else "Các tiêu chí hiện tại của bạn đều đang được áp dụng."
             )
             return self._build_response(
                 session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
@@ -1547,8 +1546,8 @@ class TurnPipeline:
             return self._build_response(
                 session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
                 assistant_text=(
-                    f"Đã chuẩn bị sẵn thẻ xác nhận đặt lịch xem {item['id']} lúc {format_slot_vi(slot)} "
-                    "và thẻ gửi tin nhắn cho chủ nhà (0 token). Bạn có thể sửa tham số ngay trên thẻ trước khi xác nhận."
+                    f"Mình đã chuẩn bị phiếu đặt lịch xem căn {item['title']} lúc {format_slot_vi(slot)} "
+                    "cùng tin nhắn gửi chủ nhà. Bạn kiểm tra hoặc chỉnh sửa trực tiếp trên phiếu trước khi xác nhận nhé."
                 ),
                 listings=[item], compare_table=None, question=None, assumptions=[],
                 draft_preview=None, pending_actions=pending_actions,
@@ -1595,8 +1594,8 @@ class TurnPipeline:
                 return self._build_response(
                     session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
                     assistant_text=(
-                        f"Ngày {qr.get('label', date_str)} chỉ còn 1 khung giờ trống ({format_slot_vi(slot)}), "
-                        "đã chuẩn bị sẵn thẻ xác nhận đặt lịch và gửi tin nhắn (0 token)."
+                        f"Ngày {qr.get('label', date_str)} hiện còn khung giờ trống {format_slot_vi(slot)}, "
+                        "mình đã chuẩn bị sẵn phiếu đặt lịch và tin nhắn gửi chủ nhà để bạn xác nhận."
                     ),
                     listings=[item], compare_table=None, question=None, assumptions=[],
                     draft_preview=None, pending_actions=pending_actions,
@@ -1611,7 +1610,7 @@ class TurnPipeline:
             session.pending_question = qd
             return self._build_response(
                 session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
-                assistant_text=f"Đã chọn ngày {qr.get('label', date_str)} cho căn {item['id']} (0 token).",
+                assistant_text=f"Đã chọn ngày {qr.get('label', date_str)} cho căn {item['title']}.",
                 listings=[item], compare_table=None, question=qd, assumptions=[],
                 draft_preview=None, pending_actions=[], plan_id=session.current_plan_id, turn_tokens=zero_tokens,
             )

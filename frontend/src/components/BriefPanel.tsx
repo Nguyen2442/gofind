@@ -13,10 +13,10 @@ const PET_LABELS: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  confirmed: "Đã chốt",
-  inferred: "Suy luận",
-  stale: "Quá hạn",
-  missing: "Chưa đặt",
+  confirmed: "Đang áp dụng",
+  inferred: "Gợi ý tự động",
+  stale: "Cần xem lại",
+  missing: "Chưa chọn",
 };
 
 export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
@@ -77,7 +77,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
       await api.patchBriefCriterion(field, parsed);
       setEditingField(null);
       await load();
-      onToast(`Đã cập nhật tiêu chí ${field} (đã chốt).`);
+      onToast("Đã lưu thay đổi tiêu chí tìm nhà.");
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -87,7 +87,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
     try {
       await api.confirmBriefCriterion(field);
       await load();
-      onToast(`Đã chốt tiêu chí ${field}.`);
+      onToast("Đã xác nhận tiêu chí tìm nhà.");
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -97,7 +97,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
     try {
       await api.deleteBriefCriterion(field);
       await load();
-      onToast(`Đã xóa tiêu chí ${field}.`);
+      onToast("Đã bỏ tiêu chí lọc.");
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -108,7 +108,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
       await api.clearBrief();
       setConfirmClear(false);
       await load();
-      onToast("Đã xóa toàn bộ bộ nhớ Search Brief.");
+      onToast("Đã đặt lại toàn bộ tiêu chí tìm nhà.");
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -161,16 +161,16 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
 
       <div className="stats-strip">
         <div className="stat-cell">
-          <span className="stat-label">Tin đã xem</span>
-          <strong className="stat-val mono">{data.seen_count}</strong>
+          <span className="stat-label">Căn hộ đã xem</span>
+          <strong className="stat-val">{data.seen_count} căn</strong>
         </div>
         <div className="stat-cell">
-          <span className="stat-label">Shortlist</span>
-          <strong className="stat-val mono">{(data.shortlist || []).join(", ") || "Chưa có"}</strong>
+          <span className="stat-label">Căn hộ yêu thích</span>
+          <strong className="stat-val">{(data.shortlist || []).length} căn đã lưu</strong>
         </div>
         <div className="stat-cell">
-          <span className="stat-label">Mâu thuẫn mở</span>
-          <strong className="stat-val mono">{brief.conflicts?.length || 0}</strong>
+          <span className="stat-label">Cần xác nhận lại</span>
+          <strong className="stat-val">{brief.conflicts?.length || 0} mục</strong>
         </div>
       </div>
 
@@ -178,12 +178,12 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
         <div className="alert-banner danger">
           <div className="alert-head">
             <IconAlert size={15} />
-            <strong>Có mâu thuẫn tiêu chí chưa chốt</strong>
+            <strong>Bạn muốn giữ mức nào cho tiêu chí dưới đây?</strong>
           </div>
           {brief.conflicts.map((c: any, i: number) => (
             <div key={i} className="alert-line">
-              {labels[c.field] || c.field}: Đã chốt <strong>{formatVal(c.field, c.confirmed_value)}</strong> vs Mới nhắc{" "}
-              <strong>{formatVal(c.field, c.candidate_value)}</strong> ({c.evidence})
+              {labels[c.field] || c.field}: Đang lưu <strong>{formatVal(c.field, c.confirmed_value)}</strong> — vừa nhắc tới{" "}
+              <strong>{formatVal(c.field, c.candidate_value)}</strong>
             </div>
           ))}
         </div>
@@ -195,11 +195,10 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
             <thead>
               <tr>
                 <th>Tiêu chí</th>
-                <th>Giá trị hiện tại</th>
+                <th>Lựa chọn hiện tại</th>
                 <th>Trạng thái</th>
-                <th>Nguồn & bằng chứng</th>
-                <th>Cập nhật</th>
-                <th className="num">Thao tác</th>
+                <th>Cập nhật gần nhất</th>
+                <th className="num">Tùy chỉnh</th>
               </tr>
             </thead>
             <tbody>
@@ -207,7 +206,6 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
                 <tr key={field}>
                   <td>
                     <div className="cell-primary">{labels[field] || field}</div>
-                    <div className="cell-sub mono">{field}</div>
                   </td>
                   <td>
                     {editingField === field ? (
@@ -240,10 +238,6 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
                     </span>
                   </td>
                   <td className="cell-sub">
-                    {crit.source || "—"}
-                    {crit.evidence ? ` · “${crit.evidence}”` : ""}
-                  </td>
-                  <td className="cell-sub mono">
                     {crit.set_at ? crit.set_at.slice(0, 16).replace("T", " ") : "—"}
                   </td>
                   <td className="num">
@@ -287,7 +281,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
       {brief.history && brief.history.length > 0 && (
         <section className="panel-surface">
           <div className="section-head">
-            <h2>Lịch sử thay đổi tiêu chí</h2>
+            <h2>Các lần cập nhật gần đây</h2>
           </div>
           <div className="table-scroll">
             <table className="minimal-table">
@@ -295,19 +289,17 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
                 <tr>
                   <th>Thời gian</th>
                   <th>Tiêu chí</th>
-                  <th>Trước</th>
-                  <th>Sau</th>
-                  <th>Nguồn</th>
+                  <th>Trước đó</th>
+                  <th>Cập nhật thành</th>
                 </tr>
               </thead>
               <tbody>
                 {[...brief.history].reverse().map((h: any, idx: number) => (
                   <tr key={idx}>
-                    <td className="mono cell-sub">{h.at?.slice(0, 19).replace("T", " ")}</td>
-                    <td>{labels[h.field] || h.field}</td>
+                    <td className="cell-sub">{h.at?.slice(0, 16).replace("T", " ")}</td>
+                    <td className="cell-primary">{labels[h.field] || h.field}</td>
                     <td className="cell-sub">{formatVal(h.field, h.old)}</td>
                     <td className="cell-primary">{formatVal(h.field, h.new)}</td>
-                    <td className="mono cell-sub">{h.by}</td>
                   </tr>
                 ))}
               </tbody>

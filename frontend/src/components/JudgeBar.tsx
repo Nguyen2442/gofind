@@ -110,7 +110,7 @@ export const JudgeBar: React.FC<Props> = ({
       const res = await api.newSession();
       onNewSession(
         res.session_id,
-        `Đã mở phiên mới — vẫn giữ bộ nhớ tìm kiếm (${res.preserved_brief_compact})`
+        "Đã bắt đầu cuộc trò chuyện mới (nhu cầu tìm nhà của bạn vẫn được giữ nguyên)."
       );
       await onRefresh();
     } catch (e: any) {
