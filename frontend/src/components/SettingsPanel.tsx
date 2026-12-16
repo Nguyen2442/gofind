@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { LLMStatus, ProviderPreset } from "../types";
+import { IconCheck, IconShield, IconTrash } from "./Icons";
 
 interface Props {
   onUpdated: () => Promise<void>;
@@ -10,10 +11,10 @@ interface Props {
 export const SettingsPanel: React.FC<Props> = ({ onUpdated, onToast }) => {
   const [status, setStatus] = useState<LLMStatus | null>(null);
   const [presets, setPresets] = useState<ProviderPreset[]>([]);
-  const [selectedPreset, setSelectedPreset] = useState<string>("openai");
+  const [selectedPreset, setSelectedPreset] = useState<string>("gemini");
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
-  const [apiKey, setApiKey] = useState(""); // Held ONLY in React component memory, cleared immediately after PUT!
+  const [apiKey, setApiKey] = useState("");
   const [secondaryModel, setSecondaryModel] = useState("");
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [testResult, setTestResult] = useState<any>(null);
@@ -43,8 +44,6 @@ export const SettingsPanel: React.FC<Props> = ({ onUpdated, onToast }) => {
     setTestResult(null);
   };
 
-  // Convenience auto-fill of visible Base URL & Model based on pasted key prefix
-  // (Judge ALWAYS sees and can edit the exact Base URL before clicking Save!)
   const handleKeyInputChange = (val: string) => {
     setApiKey(val);
     const trimmed = val.trim();
@@ -65,7 +64,7 @@ export const SettingsPanel: React.FC<Props> = ({ onUpdated, onToast }) => {
 
   const handleSaveAndTest = async (runTest: boolean) => {
     if (!baseUrl.trim() || !model.trim()) {
-      onToast("Vui lòng chọn hoặc nhập Base URL và Tên Model.", true);
+      onToast("Vui lòng chọn nhà cung cấp hoặc nhập Base URL và tên Model.", true);
       return;
     }
     setBusy(true);
@@ -79,7 +78,7 @@ export const SettingsPanel: React.FC<Props> = ({ onUpdated, onToast }) => {
         keep_existing_key: !apiKey.trim() && Boolean(status?.has_key),
       });
       setStatus(saved);
-      setApiKey(""); // Immediately clear raw key from frontend state!
+      setApiKey("");
       await onUpdated();
 
       if (runTest) {
@@ -113,151 +112,172 @@ export const SettingsPanel: React.FC<Props> = ({ onUpdated, onToast }) => {
     }
   };
 
+  const isLive = status?.mode === "live";
+
   return (
-    <div className="card">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+    <div className="page-shell narrow">
+      <header className="page-header">
         <div>
-          <h3 style={{ margin: 0 }}>Cài đặt Model (BYOK — Linh hoạt mọi Agent tương thích OpenAI)</h3>
-          <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#64748b" }}>
-            Chọn nhanh nhà cung cấp hoặc dán API Key để tự điền Base URL gợi ý (có thể sửa tự do). Khóa chỉ nằm trong{" "}
-            <strong>RAM backend</strong>, không ghi vào DB, file, log, cookie hay localStorage.
+          <p className="page-kicker mono">BYOK · OPENAI-COMPATIBLE GATEWAY</p>
+          <h1 className="page-title">Kết nối Model AI</h1>
+          <p className="page-desc">
+            Dán bất kỳ API key nào (OpenAI, Gemini, OpenRouter, Claude, DeepSeek, Groq, Ollama local hoặc endpoint tuỳ chỉnh) để chạy trực tiếp.
           </p>
         </div>
-        <span className={`badge ${status?.mode === "live" ? "confirmed" : "warn"}`}>
-          {status?.mode === "live" ? `LIVE · ${status.model}` : "MOCK MODE (chưa có key)"}
+        <span className={`tag ${isLive ? "confirmed" : "warn"}`}>
+          {isLive ? `LIVE · ${status?.model}` : "MOCK MODE"}
+        </span>
+      </header>
+
+      <div className="security-strip">
+        <IconShield size={15} />
+        <span>
+          API Key chỉ lưu trong <strong>RAM backend</strong> — không ghi vào SQLite, tệp tin, nhật ký token, cookie hay localStorage.
         </span>
       </div>
 
-      <div className="presets-grid">
-        {presets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={`preset-btn ${selectedPreset === p.id ? "selected" : ""}`}
-            onClick={() => applyPreset(p)}
-          >
-            <strong>{p.label}</strong>
-            <span>{p.default_model || "Nhập tự do"}</span>
+      <section className="panel-surface">
+        <div className="section-head">
+          <h2>Chọn nhanh nhà cung cấp</h2>
+        </div>
+
+        <div className="presets-grid">
+          {presets.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className={`preset-tile ${selectedPreset === p.id ? "selected" : ""}`}
+              onClick={() => applyPreset(p)}
+            >
+              <strong className="preset-name">{p.label}</strong>
+              <span className="preset-model mono">{p.default_model || "Tuỳ chỉnh"}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="form-grid">
+          <div className="form-field">
+            <label htmlFor="cfg-baseurl">Base URL</label>
+            <input
+              id="cfg-baseurl"
+              placeholder="https://api.openai.com/v1"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+            />
+            <span className="field-hint">Tương thích chuẩn OpenAI Chat Completions.</span>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="cfg-model">Tên Model</label>
+            <input
+              id="cfg-model"
+              list="gofind-model-suggestions"
+              placeholder="gpt-4o-mini · gemini-3.5-flash-lite · qwen2.5:7b"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+            />
+            <datalist id="gofind-model-suggestions">
+              {availableModels.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+            <span className="field-hint">Có thể nhập tên bất kỳ hoặc chọn từ gợi ý sau khi kiểm tra kết nối.</span>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="cfg-key">
+              API Key{" "}
+              {status?.has_key ? (
+                <span className="mono muted-inline">(đang giữ trong RAM: {status.key_masked})</span>
+              ) : null}
+            </label>
+            <input
+              id="cfg-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={status?.has_key ? "•••••••• (nhập mới nếu muốn thay)" : "Dán API Key để tự gợi ý Base URL..."}
+              value={apiKey}
+              onChange={(e) => handleKeyInputChange(e.target.value)}
+            />
+            <span className="field-hint">Để trống nếu dùng Ollama local hoặc chạy Mock.</span>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="cfg-model-2">Model phụ (tuỳ chọn)</label>
+            <input
+              id="cfg-model-2"
+              placeholder="Để trống để dùng chung 1 model"
+              value={secondaryModel}
+              onChange={(e) => setSecondaryModel(e.target.value)}
+            />
+            <span className="field-hint">Tách riêng model cho bước soạn văn bản nếu cần.</span>
+          </div>
+        </div>
+
+        <div className="form-actions">
+          <button type="button" className="btn primary" disabled={busy} onClick={() => handleSaveAndTest(true)}>
+            <IconCheck size={15} />
+            <span>{busy ? "Đang kiểm tra..." : "Lưu & Kiểm tra kết nối"}</span>
           </button>
-        ))}
-      </div>
-
-      <div className="form-grid">
-        <div className="form-field">
-          <label>Base URL (OpenAI Chat Completions compatible)</label>
-          <input
-            aria-label="Base URL"
-            placeholder="https://api.openai.com/v1"
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-          />
+          <button type="button" className="btn" disabled={busy} onClick={() => handleSaveAndTest(false)}>
+            Lưu cấu hình
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const tr = await api.testConnection();
+                setTestResult(tr);
+                if (tr.models?.length) setAvailableModels(tr.models);
+                onToast(tr.message, !tr.ok);
+              } catch (e: any) {
+                onToast(e.message, true);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Kiểm tra lại
+          </button>
+          <button
+            type="button"
+            className="btn danger-outline"
+            disabled={busy || !status?.has_key}
+            onClick={handleDeleteKey}
+          >
+            <IconTrash size={14} />
+            <span>Xóa khóa</span>
+          </button>
         </div>
 
-        <div className="form-field">
-          <label>Tên Model</label>
-          <input
-            aria-label="Tên Model"
-            list="gofind-model-suggestions"
-            placeholder="gpt-4o-mini / gemini-2.5-flash / qwen2.5:7b"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-          />
-          <datalist id="gofind-model-suggestions">
-            {availableModels.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
-        </div>
-
-        <div className="form-field">
-          <label>
-            API Key {status?.has_key ? `(Đang giữ trong RAM: ${status.key_masked})` : "(Để trống để chạy Mock hoặc Ollama local)"}
-          </label>
-          <input
-            aria-label="API Key"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={status?.has_key ? "•••••••• (nhập mới nếu muốn thay)" : "Dán API Key bất kỳ..."}
-            value={apiKey}
-            onChange={(e) => handleKeyInputChange(e.target.value)}
-          />
-        </div>
-
-        <div className="form-field">
-          <label>Model phụ (tuỳ chọn — mặc định tắt)</label>
-          <input
-            placeholder="Để trống để dùng cùng 1 model"
-            value={secondaryModel}
-            onChange={(e) => setSecondaryModel(e.target.value)}
-          />
-        </div>
-      </div>
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
-        <button className="btn primary" disabled={busy} onClick={() => handleSaveAndTest(true)}>
-          {busy ? "Đang kiểm tra..." : "Lưu & Kiểm tra kết nối"}
-        </button>
-        <button className="btn" disabled={busy} onClick={() => handleSaveAndTest(false)}>
-          Lưu cấu hình
-        </button>
-        <button
-          className="btn"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              const tr = await api.testConnection();
-              setTestResult(tr);
-              if (tr.models?.length) setAvailableModels(tr.models);
-              onToast(tr.message, !tr.ok);
-            } catch (e: any) {
-              onToast(e.message, true);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Kiểm tra kết nối hiện tại
-        </button>
-        <button className="btn danger" disabled={busy || !status?.has_key} onClick={handleDeleteKey}>
-          Xóa khóa
-        </button>
-      </div>
-
-      {testResult && (
-        <div
-          style={{
-            marginTop: 14,
-            padding: 12,
-            borderRadius: 9,
-            background: testResult.ok ? "#f0fdf4" : "#fef2f2",
-            border: `1px solid ${testResult.ok ? "#bbf7d0" : "#fecaca"}`,
-            color: testResult.ok ? "#166534" : "#991b1b",
-            fontSize: 13,
-          }}
-        >
-          <strong>{testResult.ok ? "✓ Kết nối thành công" : "✕ Kết nối thất bại"}</strong> — {testResult.message} (
-          {testResult.method}, {testResult.latency_ms} ms)
-          {availableModels.length > 0 && (
-            <div style={{ marginTop: 6, fontSize: 12 }}>
-              Gợi ý model lấy từ endpoint (bấm để chọn):{" "}
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
-                {availableModels.slice(0, 12).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className="btn sm"
-                    onClick={() => setModel(m)}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
+        {testResult && (
+          <div className={`alert-banner ${testResult.ok ? "confirmed" : "danger"}`} style={{ marginTop: 18 }}>
+            <div className="alert-head">
+              <strong>{testResult.ok ? "Kết nối thành công" : "Kết nối thất bại"}</strong>
+              <span className="mono muted-inline">
+                {testResult.method} · {testResult.latency_ms} ms
+              </span>
             </div>
-          )}
-        </div>
-      )}
+            <div className="alert-line">{testResult.message}</div>
+            {availableModels.length > 0 && (
+              <div className="model-pick-list">
+                <span className="field-hint">Gợi ý model từ endpoint (bấm để chọn):</span>
+                <div className="model-pick-chips">
+                  {availableModels.slice(0, 12).map((m) => (
+                    <button key={m} type="button" className="btn xs" onClick={() => setModel(m)}>
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

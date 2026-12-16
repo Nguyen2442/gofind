@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { BriefPanel } from "./components/BriefPanel";
+import { BriefSidebar } from "./components/BriefSidebar";
 import { ChatItem, ChatPanel } from "./components/ChatPanel";
-import { JudgeBar } from "./components/JudgeBar";
+import { JudgeBar, TabId } from "./components/JudgeBar";
 import { ListingsPanel } from "./components/ListingsPanel";
 import { PlanPanel } from "./components/PlanPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { HealthState, PendingActionCard } from "./types";
-
-type TabId = "chat" | "brief" | "plan" | "settings" | "listings";
 
 export const App: React.FC = () => {
   const [tab, setTab] = useState<TabId>("chat");
@@ -49,7 +48,7 @@ export const App: React.FC = () => {
             if (linkedUpdate && c.action_id === linkedUpdate.supersedes_action_id) {
               return {
                 ...linkedUpdate,
-                revised_notice: "Giờ hẹn đã tự cập nhật vào tin nhắn (0 token) — cần xác nhận lại.",
+                revised_notice: "Giờ hẹn đã tự đồng bộ vào tin nhắn (0 token) — cần xác nhận lại.",
               };
             }
             return c;
@@ -67,75 +66,58 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell">
       <JudgeBar
+        tab={tab}
+        onSelectTab={setTab}
         health={health}
         onRefresh={refreshHealth}
         onNewSession={(newSid, notice) => {
           setSessionId(newSid);
           setChatItems([]);
+          setTab("chat");
           showToast(notice);
         }}
         onResetAll={(newSid) => {
           setSessionId(newSid);
           setChatItems([]);
+          setTab("chat");
         }}
-        onJumpSettings={() => setTab("settings")}
         onToast={showToast}
       />
 
-      <nav className="nav-tabs">
-        <button
-          className={`nav-tab ${tab === "chat" ? "active" : ""}`}
-          onClick={() => setTab("chat")}
-        >
-          💬 Trò chuyện
-        </button>
-        <button
-          className={`nav-tab ${tab === "brief" ? "active" : ""}`}
-          onClick={() => setTab("brief")}
-        >
-          🧠 Search Brief
-        </button>
-        <button
-          className={`nav-tab ${tab === "plan" ? "active" : ""}`}
-          onClick={() => setTab("plan")}
-        >
-          📋 Kế hoạch & Nhật ký
-        </button>
-        <button
-          className={`nav-tab ${tab === "settings" ? "active" : ""}`}
-          onClick={() => setTab("settings")}
-        >
-          🔑 Cài đặt Model (BYOK)
-        </button>
-        <button
-          className={`nav-tab ${tab === "listings" ? "active" : ""}`}
-          onClick={() => setTab("listings")}
-        >
-          🏠 Danh sách Tin ({health?.listings_count ?? 0})
-        </button>
-      </nav>
-
-      <main className="main-container">
+      <main className={`workspace ${tab === "chat" ? "workspace-chat" : ""}`}>
         {tab === "chat" && (
-          <ChatPanel
-            sessionId={sessionId}
-            items={chatItems}
-            onAppendItems={(next, newSid) => {
-              setSessionId(newSid);
-              setChatItems((prev) => [...prev, ...next]);
-            }}
-            onUpdateActionCard={handleUpdateActionCard}
-            onAfterTurn={refreshHealth}
-            onToast={showToast}
-          />
+          <div className="chat-split">
+            <ChatPanel
+              sessionId={sessionId}
+              items={chatItems}
+              onAppendItems={(next, newSid) => {
+                setSessionId(newSid);
+                setChatItems((prev) => [...prev, ...next]);
+              }}
+              onUpdateActionCard={handleUpdateActionCard}
+              onAfterTurn={refreshHealth}
+              onToast={showToast}
+            />
+            <BriefSidebar
+              health={health}
+              refreshSignal={refreshSignal}
+              onOpenFullBrief={() => setTab("brief")}
+              onOpenPlan={() => setTab("plan")}
+              onToast={showToast}
+            />
+          </div>
         )}
         {tab === "brief" && <BriefPanel refreshSignal={refreshSignal} onToast={showToast} />}
         {tab === "plan" && <PlanPanel refreshSignal={refreshSignal} onToast={showToast} />}
-        {tab === "settings" && <SettingsPanel onUpdated={refreshHealth} onToast={showToast} />}
         {tab === "listings" && <ListingsPanel refreshSignal={refreshSignal} onToast={showToast} />}
+        {tab === "settings" && <SettingsPanel onUpdated={refreshHealth} onToast={showToast} />}
       </main>
 
-      {toast && <div className={`toast ${toast.isError ? "error" : ""}`}>{toast.msg}</div>}
+      {toast && (
+        <div role="status" aria-live="polite" className={`toast ${toast.isError ? "error" : ""}`}>
+          {toast.msg}
+        </div>
+      )}
     </div>
   );
 };

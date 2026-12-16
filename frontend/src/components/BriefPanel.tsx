@@ -1,15 +1,29 @@
 import React, { useEffect, useState } from "react";
 import { api, formatVnd } from "../api";
+import { IconAlert, IconCheck, IconEdit, IconTrash } from "./Icons";
 
 interface Props {
   refreshSignal: number;
   onToast: (msg: string, isError?: boolean) => void;
 }
 
+const PET_LABELS: Record<string, string> = {
+  cat: "Mèo",
+  dog: "Chó",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  confirmed: "Đã chốt",
+  inferred: "Suy luận",
+  stale: "Quá hạn",
+  missing: "Chưa đặt",
+};
+
 export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
   const [data, setData] = useState<any>(null);
   const [editingField, setEditingField] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const load = async () => {
     try {
@@ -27,9 +41,11 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
   const formatVal = (field: string, val: any) => {
     if (val === null || val === undefined) return "—";
     if (field === "budget_max_vnd" || field === "budget_min_vnd") return formatVnd(val);
+    if (field === "pets" && Array.isArray(val)) return val.map((p) => PET_LABELS[p] || p).join(", ");
     if (Array.isArray(val)) return val.join(", ");
     if (typeof val === "object" && val.name) return `${val.name} (${val.id})`;
-    if (field === "size_min_m2") return `>= ${val}m²`;
+    if (field === "size_min_m2") return `Từ ${val}m²`;
+    if (field === "bedrooms") return `${val} phòng ngủ`;
     return String(val);
   };
 
@@ -61,7 +77,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
       await api.patchBriefCriterion(field, parsed);
       setEditingField(null);
       await load();
-      onToast(`Đã cập nhật tiêu chí ${field} (confirmed).`);
+      onToast(`Đã cập nhật tiêu chí ${field} (đã chốt).`);
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -71,7 +87,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
     try {
       await api.confirmBriefCriterion(field);
       await load();
-      onToast(`Đã xác nhận tiêu chí ${field}.`);
+      onToast(`Đã chốt tiêu chí ${field}.`);
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -90,142 +106,215 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
   const handleClearAll = async () => {
     try {
       await api.clearBrief();
+      setConfirmClear(false);
       await load();
-      onToast("Đã xóa toàn bộ Search Brief.");
+      onToast("Đã xóa toàn bộ bộ nhớ Search Brief.");
     } catch (e: any) {
       onToast(e.message, true);
     }
   };
 
-  if (!data) return <div className="card">Đang tải Search Brief...</div>;
+  if (!data) {
+    return (
+      <div className="page-shell">
+        <div className="panel-surface">
+          <div className="skel-line w-28" />
+          <div className="skel-line w-85" />
+          <div className="skel-line w-62" />
+        </div>
+      </div>
+    );
+  }
 
   const brief = data.brief;
   const labels: Record<string, string> = data.field_labels || {};
 
   return (
-    <div>
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <div>
-            <h3 style={{ margin: 0 }}>Search Brief (User: {data.user_id} · v{brief.version})</h3>
-            <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
-              Bản rút gọn gửi LLM: <code>{data.compact}</code> · Đã xem: <strong>{data.seen_count}</strong> tin · Shortlist:{" "}
-              <strong>{(data.shortlist || []).join(", ") || "trống"}</strong>
-            </div>
-          </div>
-          <button className="btn danger sm" onClick={handleClearAll}>
-            Xóa toàn bộ bộ nhớ AI
-          </button>
+    <div className="page-shell">
+      <header className="page-header">
+        <div>
+          <p className="page-kicker mono">SEARCH BRIEF · {data.user_id} · v{brief.version}</p>
+          <h1 className="page-title">Bộ nhớ tìm kiếm của bạn</h1>
+          <p className="page-desc">
+            Tiêu chí được lưu bền qua các phiên mới. Bản rút gọn gửi cho model giúp giảm token tối đa:{" "}
+            <code className="inline-code">{data.compact}</code>
+          </p>
         </div>
 
-        {brief.conflicts && brief.conflicts.length > 0 && (
-          <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b" }}>
-            <strong>⚠ Đang có mâu thuẫn chưa chốt:</strong>
-            {brief.conflicts.map((c: any, i: number) => (
-              <div key={i} style={{ fontSize: 12.5, marginTop: 4 }}>
-                {labels[c.field] || c.field}: Đã chốt <strong>{formatVal(c.field, c.confirmed_value)}</strong> vs Mới nhắc{" "}
-                <strong>{formatVal(c.field, c.candidate_value)}</strong> ({c.evidence})
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="page-header-actions">
+          {!confirmClear ? (
+            <button type="button" className="btn danger-outline sm" onClick={() => setConfirmClear(true)}>
+              <IconTrash size={14} />
+              <span>Xóa toàn bộ bộ nhớ</span>
+            </button>
+          ) : (
+            <div className="inline-confirm-row">
+              <button type="button" className="btn danger sm" onClick={handleClearAll}>
+                Xác nhận xóa hết
+              </button>
+              <button type="button" className="btn sm" onClick={() => setConfirmClear(false)}>
+                Huỷ
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
 
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Tiêu chí</th>
-              <th>Giá trị</th>
-              <th>Trạng thái</th>
-              <th>Nguồn & Bằng chứng</th>
-              <th>Thời điểm chốt</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(brief.criteria || {}).map(([field, crit]: [string, any]) => (
-              <tr key={field}>
-                <td>
-                  <strong>{labels[field] || field}</strong>
-                  <div style={{ fontSize: 11, color: "#64748b" }}>{field}</div>
-                </td>
-                <td>
-                  {editingField === field ? (
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <input
-                        value={editText}
-                        onChange={(e) => setEditText(e.target.value)}
-                        style={{ padding: "4px 7px", border: "1px solid #94a3b8", borderRadius: 6 }}
-                      />
-                      <button className="btn primary sm" onClick={() => saveEdit(field)}>
-                        Lưu
-                      </button>
-                      <button className="btn sm" onClick={() => setEditingField(null)}>
-                        Huỷ
-                      </button>
-                    </div>
-                  ) : (
-                    <strong>{formatVal(field, crit.value)}</strong>
-                  )}
-                </td>
-                <td>
-                  <span className={`badge ${crit.status}`}>{crit.status}</span>
-                </td>
-                <td style={{ fontSize: 12, color: "#475569" }}>
-                  {crit.source || "—"}
-                  {crit.evidence ? ` (“${crit.evidence}”)` : ""}
-                </td>
-                <td style={{ fontSize: 12, color: "#64748b" }}>
-                  {crit.set_at ? crit.set_at.slice(0, 19).replace("T", " ") : "—"}
-                </td>
-                <td>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <button className="btn sm" onClick={() => startEdit(field, crit.value)}>
-                      Sửa
-                    </button>
-                    {(crit.status === "inferred" || crit.status === "stale") && (
-                      <button className="btn primary sm" onClick={() => handleConfirm(field)}>
-                        Chốt
-                      </button>
-                    )}
-                    {crit.status !== "missing" && (
-                      <button className="btn sm" onClick={() => handleDelete(field)}>
-                        Xóa
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="stats-strip">
+        <div className="stat-cell">
+          <span className="stat-label">Tin đã xem</span>
+          <strong className="stat-val mono">{data.seen_count}</strong>
+        </div>
+        <div className="stat-cell">
+          <span className="stat-label">Shortlist</span>
+          <strong className="stat-val mono">{(data.shortlist || []).join(", ") || "Chưa có"}</strong>
+        </div>
+        <div className="stat-cell">
+          <span className="stat-label">Mâu thuẫn mở</span>
+          <strong className="stat-val mono">{brief.conflicts?.length || 0}</strong>
+        </div>
       </div>
 
-      {brief.history && brief.history.length > 0 && (
-        <div className="card">
-          <h4 style={{ marginTop: 0 }}>Lịch sử thay đổi tiêu chí</h4>
-          <table className="data-table">
+      {brief.conflicts && brief.conflicts.length > 0 && (
+        <div className="alert-banner danger">
+          <div className="alert-head">
+            <IconAlert size={15} />
+            <strong>Có mâu thuẫn tiêu chí chưa chốt</strong>
+          </div>
+          {brief.conflicts.map((c: any, i: number) => (
+            <div key={i} className="alert-line">
+              {labels[c.field] || c.field}: Đã chốt <strong>{formatVal(c.field, c.confirmed_value)}</strong> vs Mới nhắc{" "}
+              <strong>{formatVal(c.field, c.candidate_value)}</strong> ({c.evidence})
+            </div>
+          ))}
+        </div>
+      )}
+
+      <section className="panel-surface">
+        <div className="table-scroll">
+          <table className="minimal-table">
             <thead>
               <tr>
-                <th>Thời gian</th>
                 <th>Tiêu chí</th>
-                <th>Cũ</th>
-                <th>Mới</th>
-                <th>Nguồn</th>
+                <th>Giá trị hiện tại</th>
+                <th>Trạng thái</th>
+                <th>Nguồn & bằng chứng</th>
+                <th>Cập nhật</th>
+                <th className="num">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {[...brief.history].reverse().map((h: any, idx: number) => (
-                <tr key={idx}>
-                  <td>{h.at?.slice(0, 19).replace("T", " ")}</td>
-                  <td>{labels[h.field] || h.field}</td>
-                  <td>{formatVal(h.field, h.old)}</td>
-                  <td>{formatVal(h.field, h.new)}</td>
-                  <td>{h.by}</td>
+              {Object.entries(brief.criteria || {}).map(([field, crit]: [string, any]) => (
+                <tr key={field}>
+                  <td>
+                    <div className="cell-primary">{labels[field] || field}</div>
+                    <div className="cell-sub mono">{field}</div>
+                  </td>
+                  <td>
+                    {editingField === field ? (
+                      <div className="inline-edit-row">
+                        <input
+                          value={editText}
+                          onChange={(e) => setEditText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") saveEdit(field);
+                            if (e.key === "Escape") setEditingField(null);
+                          }}
+                          autoFocus
+                        />
+                        <button type="button" className="btn primary xs" onClick={() => saveEdit(field)}>
+                          Lưu
+                        </button>
+                        <button type="button" className="btn ghost xs" onClick={() => setEditingField(null)}>
+                          Huỷ
+                        </button>
+                      </div>
+                    ) : (
+                      <span className={crit.status === "missing" ? "muted-text" : "cell-primary"}>
+                        {formatVal(field, crit.value)}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`tag ${crit.status === "missing" ? "neutral" : crit.status}`}>
+                      {STATUS_LABELS[crit.status] || crit.status}
+                    </span>
+                  </td>
+                  <td className="cell-sub">
+                    {crit.source || "—"}
+                    {crit.evidence ? ` · “${crit.evidence}”` : ""}
+                  </td>
+                  <td className="cell-sub mono">
+                    {crit.set_at ? crit.set_at.slice(0, 16).replace("T", " ") : "—"}
+                  </td>
+                  <td className="num">
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="btn ghost xs"
+                        onClick={() => startEdit(field, crit.value)}
+                      >
+                        <IconEdit size={12} />
+                        <span>Sửa</span>
+                      </button>
+                      {(crit.status === "inferred" || crit.status === "stale") && (
+                        <button
+                          type="button"
+                          className="btn primary xs"
+                          onClick={() => handleConfirm(field)}
+                        >
+                          <IconCheck size={12} />
+                          <span>Chốt</span>
+                        </button>
+                      )}
+                      {crit.status !== "missing" && (
+                        <button
+                          type="button"
+                          className="btn ghost xs"
+                          onClick={() => handleDelete(field)}
+                        >
+                          Xóa
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      </section>
+
+      {brief.history && brief.history.length > 0 && (
+        <section className="panel-surface">
+          <div className="section-head">
+            <h2>Lịch sử thay đổi tiêu chí</h2>
+          </div>
+          <div className="table-scroll">
+            <table className="minimal-table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Tiêu chí</th>
+                  <th>Trước</th>
+                  <th>Sau</th>
+                  <th>Nguồn</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...brief.history].reverse().map((h: any, idx: number) => (
+                  <tr key={idx}>
+                    <td className="mono cell-sub">{h.at?.slice(0, 19).replace("T", " ")}</td>
+                    <td>{labels[h.field] || h.field}</td>
+                    <td className="cell-sub">{formatVal(h.field, h.old)}</td>
+                    <td className="cell-primary">{formatVal(h.field, h.new)}</td>
+                    <td className="mono cell-sub">{h.by}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   );

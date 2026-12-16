@@ -1,10 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api, formatSlotShort } from "../api";
 import { PendingActionCard } from "../types";
+import { IconCalendar, IconCheck, IconEdit, IconMail, IconShield } from "./Icons";
 
 interface Props {
   card: PendingActionCard;
-  onCardUpdated: (oldId: string, newCard: PendingActionCard, linkedUpdate?: PendingActionCard | null) => void;
+  onCardUpdated: (
+    oldId: string,
+    newCard: PendingActionCard,
+    linkedUpdate?: PendingActionCard | null
+  ) => void;
   onToast: (msg: string, isError?: boolean) => void;
   onAfterConfirm: () => Promise<void>;
 }
@@ -20,7 +25,7 @@ export const ConfirmCard: React.FC<Props> = ({
   const [textVal, setTextVal] = useState(card.params.text || "");
   const [busy, setBusy] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     setSlotVal(card.params.slot || "");
     setTextVal(card.params.text || "");
   }, [card.action_id, card.params.slot, card.params.text]);
@@ -65,8 +70,8 @@ export const ConfirmCard: React.FC<Props> = ({
       await onAfterConfirm();
       onToast(
         isBook
-          ? `Đã đặt lịch thành công! (Audit: ${res.audit_id})`
-          : `Đã gửi tin nhắn tới chủ nhà! (Audit: ${res.audit_id})`
+          ? `Đã đặt lịch xem nhà thành công (${res.audit_id}).`
+          : `Đã gửi tin nhắn tới chủ nhà (${res.audit_id}).`
       );
     } catch (e: any) {
       onToast(e.message, true);
@@ -80,7 +85,7 @@ export const ConfirmCard: React.FC<Props> = ({
     try {
       await api.cancelAction(card.action_id);
       onCardUpdated(card.action_id, { ...card, status: "cancelled" });
-      onToast("Đã huỷ thẻ xác nhận.");
+      onToast("Đã huỷ yêu cầu xác nhận.");
     } catch (e: any) {
       onToast(e.message, true);
     } finally {
@@ -89,73 +94,91 @@ export const ConfirmCard: React.FC<Props> = ({
   };
 
   return (
-    <div className={`confirm-card ${isDone ? "executed" : ""} ${isCancelled ? "cancelled" : ""}`}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <strong>
-          {isBook ? "📅 Xác nhận đặt lịch xem nhà (T2)" : "✉️ Xác nhận gửi tin cho chủ nhà (T2)"}
-        </strong>
-        <span className={`badge ${isDone ? "executed" : isCancelled ? "missing" : "warn"}`}>
+    <div
+      className={`confirm-slip ${isDone ? "executed" : ""} ${isCancelled ? "cancelled" : ""}`}
+    >
+      <div className="confirm-head">
+        <div className="confirm-title">
+          {isBook ? <IconCalendar size={15} /> : <IconMail size={15} />}
+          <span>{isBook ? "Đặt lịch xem nhà" : "Gửi tin cho chủ nhà"}</span>
+          <span className="tier-tag mono">T2</span>
+        </div>
+        <span className={`tag ${isDone ? "confirmed" : isCancelled ? "neutral" : "warn"}`}>
           {isDone ? "Đã thực thi" : isCancelled ? "Đã huỷ" : "Chờ xác nhận"}
         </span>
       </div>
 
       {card.revised_notice && !isDone && (
-        <div style={{ fontSize: 12, background: "#fef3c7", color: "#92400e", padding: "6px 8px", borderRadius: 6 }}>
-          {card.revised_notice}
-        </div>
+        <div className="inline-notice warn">{card.revised_notice}</div>
       )}
 
-      <div className="confirm-field">
-        <label>Tin đăng</label>
-        <div>
-          <strong>{card.params.listing_id}</strong> — {card.params.listing_title}
+      <div className="confirm-body">
+        <div className="confirm-field">
+          <span className="field-label">Tin đăng</span>
+          <div className="field-value">
+            <span className="mono">{card.params.listing_id}</span>
+            <span className="sep">·</span>
+            <span>{card.params.listing_title}</span>
+          </div>
         </div>
+
+        {isBook ? (
+          <div className="confirm-field">
+            <label className="field-label" htmlFor={`slot-${card.action_id}`}>
+              Khung giờ xem
+            </label>
+            {editing ? (
+              <select
+                id={`slot-${card.action_id}`}
+                value={slotVal}
+                onChange={(e) => setSlotVal(e.target.value)}
+              >
+                {(card.editable_slots && card.editable_slots.length > 0
+                  ? card.editable_slots
+                  : [card.params.slot]
+                ).map((s: string) => (
+                  <option key={s} value={s}>
+                    {formatSlotShort(s)} — {s}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="field-value">
+                <strong>{formatSlotShort(card.params.slot)}</strong>
+                <span className="muted-inline mono">{card.params.slot.slice(0, 16).replace("T", " ")}</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="confirm-field">
+            <label className="field-label" htmlFor={`msg-${card.action_id}`}>
+              Người nhận: {card.params.owner_name} ({card.params.owner_id})
+            </label>
+            {editing ? (
+              <textarea
+                id={`msg-${card.action_id}`}
+                rows={4}
+                value={textVal}
+                onChange={(e) => setTextVal(e.target.value)}
+              />
+            ) : (
+              <div className="draft-quote">{card.params.text}</div>
+            )}
+          </div>
+        )}
       </div>
 
-      {isBook ? (
-        <div className="confirm-field">
-          <label>Khung giờ xem nhà</label>
-          {editing ? (
-            <select value={slotVal} onChange={(e) => setSlotVal(e.target.value)}>
-              {(card.editable_slots && card.editable_slots.length > 0
-                ? card.editable_slots
-                : [card.params.slot]
-              ).map((s: string) => (
-                <option key={s} value={s}>
-                  {formatSlotShort(s)} — {s}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div>
-              <strong>{formatSlotShort(card.params.slot)}</strong>{" "}
-              <span style={{ color: "#64748b", fontSize: 11.5 }}>({card.params.slot})</span>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="confirm-field">
-          <label>
-            Người nhận: {card.params.owner_name} ({card.params.owner_id})
-          </label>
-          {editing ? (
-            <textarea rows={4} value={textVal} onChange={(e) => setTextVal(e.target.value)} />
-          ) : (
-            <div style={{ background: "#f8fafc", padding: 8, borderRadius: 6, border: "1px solid #e2e8f0" }}>
-              {card.params.text}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div style={{ fontSize: 11, color: "#64748b", fontFamily: "monospace" }}>
-        ID: {card.action_id} · Hash: {card.params_hash.slice(0, 12)}… · Token 1 lần (hết hạn:{" "}
-        {card.expires_at.slice(11, 16)})
+      <div className="confirm-proof mono">
+        <IconShield size={12} />
+        <span>
+          {card.action_id} · sha256:{card.params_hash.slice(0, 10)} · hết hạn {card.expires_at.slice(11, 16)}
+        </span>
       </div>
 
       {isDone && card.audit_id && (
-        <div style={{ fontSize: 12, color: "#15803d", fontWeight: 600 }}>
-          ✓ Đã ghi Audit Log: {card.audit_id}
+        <div className="confirm-done-note">
+          <IconCheck size={14} />
+          <span>Đã ghi Audit Log: <span className="mono">{card.audit_id}</span></span>
         </div>
       )}
 
@@ -163,22 +186,24 @@ export const ConfirmCard: React.FC<Props> = ({
         <div className="confirm-actions">
           {editing ? (
             <>
-              <button className="btn primary sm" disabled={busy} onClick={handleSaveRevision}>
-                Lưu tham số & cấp token mới
+              <button type="button" className="btn primary sm" disabled={busy} onClick={handleSaveRevision}>
+                {busy ? "Đang lưu..." : "Lưu & cấp token mới"}
               </button>
-              <button className="btn sm" disabled={busy} onClick={() => setEditing(false)}>
+              <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setEditing(false)}>
                 Thôi sửa
               </button>
             </>
           ) : (
             <>
-              <button className="btn primary sm" disabled={busy} onClick={handleConfirm}>
-                {busy ? "Đang xác nhận..." : "Xác nhận thực thi"}
+              <button type="button" className="btn primary sm" disabled={busy} onClick={handleConfirm}>
+                <IconCheck size={14} />
+                <span>{busy ? "Đang xác nhận..." : "Xác nhận thực thi"}</span>
               </button>
-              <button className="btn sm" disabled={busy} onClick={() => setEditing(true)}>
-                Sửa tham số
+              <button type="button" className="btn sm" disabled={busy} onClick={() => setEditing(true)}>
+                <IconEdit size={13} />
+                <span>Sửa</span>
               </button>
-              <button className="btn sm" disabled={busy} onClick={handleCancel}>
+              <button type="button" className="btn ghost sm" disabled={busy} onClick={handleCancel}>
                 Huỷ
               </button>
             </>
