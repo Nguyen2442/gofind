@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, formatVnd } from "../api";
 import { HealthState } from "../types";
-import { IconAlert, IconArrowRight, IconBookmark, IconCheck, IconClock, IconX } from "./Icons";
+import { IconAlert, IconArrowRight, IconBookmark, IconCheck, IconHistory, IconX } from "./Icons";
 
 interface Props {
   health: HealthState | null;
@@ -18,18 +18,16 @@ const PET_LABELS: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  confirmed: "Đã chốt",
-  inferred: "Suy luận",
-  stale: "Quá hạn",
-  missing: "Chưa đặt",
+  confirmed: "Đã chọn",
+  inferred: "Gợi ý",
+  stale: "Cần xem lại",
+  missing: "Chưa chọn",
 };
 
 export const BriefSidebar: React.FC<Props> = ({
-  health,
   refreshSignal,
   onOpenFullBrief,
   onOpenHistory,
-  onOpenPlan,
   onToast,
 }) => {
   const [data, setData] = useState<any>(null);
@@ -40,7 +38,7 @@ export const BriefSidebar: React.FC<Props> = ({
       const res = await api.getBrief();
       setData(res);
     } catch {
-      // Quiet fail in sidebar; main tab reports errors
+      // Quiet fail in sidebar
     }
   };
 
@@ -64,7 +62,7 @@ export const BriefSidebar: React.FC<Props> = ({
     try {
       await api.confirmBriefCriterion(field);
       await load();
-      onToast("Đã chốt tiêu chí trong bộ nhớ.");
+      onToast("Đã lưu tiêu chí tìm nhà.");
     } catch (e: any) {
       onToast(e.message, true);
     } finally {
@@ -77,7 +75,7 @@ export const BriefSidebar: React.FC<Props> = ({
     try {
       await api.deleteBriefCriterion(field);
       await load();
-      onToast("Đã gỡ tiêu chí khỏi bộ nhớ.");
+      onToast("Đã bỏ tiêu chí lọc.");
     } catch (e: any) {
       onToast(e.message, true);
     } finally {
@@ -92,15 +90,15 @@ export const BriefSidebar: React.FC<Props> = ({
   const conflicts = brief?.conflicts || [];
 
   return (
-    <aside className="context-rail" aria-label="Bộ nhớ Search Brief hiện tại">
+    <aside className="context-rail" aria-label="Tiêu chí tìm nhà của bạn">
       <div className="rail-section">
         <div className="rail-head">
           <div className="rail-title">
             <IconBookmark size={14} />
-            <span>Bộ nhớ tìm kiếm</span>
+            <span>Tiêu chí đang tìm</span>
           </div>
           <button type="button" className="link-btn" onClick={onOpenFullBrief}>
-            Chỉnh sửa
+            Tùy chỉnh
             <IconArrowRight size={12} />
           </button>
         </div>
@@ -109,12 +107,12 @@ export const BriefSidebar: React.FC<Props> = ({
           <div className="rail-conflict">
             <div className="rail-conflict-head">
               <IconAlert size={13} />
-              <span>Có mâu thuẫn chưa chốt</span>
+              <span>Xác nhận lại tiêu chí</span>
             </div>
             {conflicts.map((c: any, idx: number) => (
               <div key={idx} className="rail-conflict-body">
                 {labels[c.field] || c.field}: <strong>{formatVal(c.field, c.confirmed_value)}</strong> hay{" "}
-                <strong>{formatVal(c.field, c.candidate_value)}</strong>
+                <strong>{formatVal(c.field, c.candidate_value)}</strong>?
               </div>
             ))}
           </div>
@@ -122,7 +120,7 @@ export const BriefSidebar: React.FC<Props> = ({
 
         {activeEntries.length === 0 ? (
           <div className="rail-empty">
-            Chưa có tiêu chí nào được ghi nhớ. Khi bạn mô tả nhu cầu, hệ thống sẽ lưu lại tại đây và giữ nguyên qua các phiên mới.
+            Khi bạn chia sẻ khu vực, ngân sách hay loại phòng mong muốn, các tiêu chí sẽ tự động hiển thị tại đây.
           </div>
         ) : (
           <ul className="brief-list">
@@ -131,15 +129,17 @@ export const BriefSidebar: React.FC<Props> = ({
                 <div className="brief-row-top">
                   <span className="brief-row-label">{labels[field] || field}</span>
                   <div className="brief-row-actions">
-                    <span className={`dot-status ${crit.status}`} title={STATUS_LABELS[crit.status] || crit.status}>
-                      {STATUS_LABELS[crit.status] || crit.status}
-                    </span>
+                    {crit.status !== "confirmed" && (
+                      <span className={`dot-status ${crit.status}`}>
+                        {STATUS_LABELS[crit.status] || crit.status}
+                      </span>
+                    )}
                     {(crit.status === "inferred" || crit.status === "stale") && (
                       <button
                         type="button"
                         className="icon-tiny"
-                        aria-label={`Chốt ${labels[field] || field}`}
-                        title="Chốt tiêu chí này"
+                        aria-label={`Xác nhận ${labels[field] || field}`}
+                        title="Xác nhận giữ tiêu chí này"
                         disabled={busyField === field}
                         onClick={() => handleConfirm(field)}
                       >
@@ -150,7 +150,7 @@ export const BriefSidebar: React.FC<Props> = ({
                       type="button"
                       className="icon-tiny"
                       aria-label={`Xóa ${labels[field] || field}`}
-                      title="Gỡ tiêu chí"
+                      title="Bỏ tiêu chí này"
                       disabled={busyField === field}
                       onClick={() => handleDelete(field)}
                     >
@@ -164,67 +164,26 @@ export const BriefSidebar: React.FC<Props> = ({
           </ul>
         )}
 
-        {data && (
+        {data && (data.seen_count > 0 || (data.shortlist || []).length > 0) && (
           <div className="rail-meta-grid">
             <div>
               <span className="meta-k">Đã xem</span>
-              <strong className="meta-v mono">{data.seen_count ?? 0}</strong>
+              <strong className="meta-v">{data.seen_count ?? 0} căn</strong>
             </div>
             <div>
-              <span className="meta-k">Phiên bản</span>
-              <strong className="meta-v mono">v{brief?.version ?? 0}</strong>
-            </div>
-            <div>
-              <span className="meta-k">Shortlist</span>
-              <strong className="meta-v mono">{(data.shortlist || []).length}</strong>
+              <span className="meta-k">Đã lưu</span>
+              <strong className="meta-v">{(data.shortlist || []).length} căn</strong>
             </div>
           </div>
         )}
 
         <button type="button" className="rail-history-link" onClick={onOpenHistory}>
-          <span>Mở Lịch sử & 6 kịch bản test user</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <IconHistory size={13} />
+            Lịch sử & căn hộ đã lưu
+          </span>
           <IconArrowRight size={12} />
         </button>
-      </div>
-
-      <div className="rail-section">
-        <div className="rail-head">
-          <div className="rail-title">
-            <IconClock size={14} />
-            <span>Ngữ cảnh phiên</span>
-          </div>
-          <button type="button" className="link-btn" onClick={onOpenPlan}>
-            Chi tiết
-            <IconArrowRight size={12} />
-          </button>
-        </div>
-
-        <dl className="kv-list">
-          <div className="kv-row">
-            <dt>Nhiệm vụ</dt>
-            <dd className="mono">{health?.active_task_id || "T1"}</dd>
-          </div>
-          <div className="kv-row">
-            <dt>Token đã dùng</dt>
-            <dd className="mono">
-              {health?.task_totals?.total_tokens ?? 0} tok ({health?.task_totals?.calls ?? 0} call)
-            </dd>
-          </div>
-          <div className="kv-row">
-            <dt>Vai trò xem</dt>
-            <dd className="mono">
-              {health?.viewer.role || "renter"}
-              {health?.viewer.user_id ? ` · ${health.viewer.user_id}` : ""}
-            </dd>
-          </div>
-          <div className="kv-row">
-            <dt>Giờ hệ thống</dt>
-            <dd className="mono">
-              {health?.now_vn ? health.now_vn.slice(0, 16).replace("T", " ") : "—"}
-              {health?.clock_overridden ? " (giả lập)" : ""}
-            </dd>
-          </div>
-        </dl>
       </div>
     </aside>
   );

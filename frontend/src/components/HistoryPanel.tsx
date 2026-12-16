@@ -11,15 +11,15 @@ import {
 import {
   IconAlert,
   IconArrowRight,
-  IconBolt,
   IconBookmark,
   IconCalendar,
   IconCheck,
   IconClock,
   IconHistory,
   IconMail,
+  IconMapPin,
   IconPlay,
-  IconPlus,
+  IconSliders,
   IconTrash,
   IconUser,
 } from "./Icons";
@@ -37,10 +37,10 @@ interface Props {
 type InnerTab = "sessions" | "listings" | "actions" | "brief_history";
 
 const STAGE_LABELS: Record<string, string> = {
-  explore: "Khám phá",
-  shortlist: "Shortlist",
-  contact: "Liên hệ & Đặt lịch",
-  negotiate: "Thương lượng",
+  explore: "Đang tìm hiểu",
+  shortlist: "Đã chọn lọc",
+  contact: "Hẹn xem nhà",
+  negotiate: "Trao đổi giá",
   deposit: "Đặt cọc",
 };
 
@@ -59,6 +59,7 @@ export const HistoryPanel: React.FC<Props> = ({
   const [scenarios, setScenarios] = useState<HistoryScenario[]>([]);
   const [overview, setOverview] = useState<HistoryOverview | null>(null);
   const [innerTab, setInnerTab] = useState<InnerTab>("sessions");
+  const [labOpen, setLabOpen] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [sessionMessages, setSessionMessages] = useState<HistorySessionMessage[]>([]);
   const [loadingSession, setLoadingSession] = useState(false);
@@ -123,7 +124,7 @@ export const HistoryPanel: React.FC<Props> = ({
       await onRefreshHealth();
       await loadAll();
       setCustomUserInput("");
-      onToast(`Đã chuyển hồ sơ người thuê sang ${clean}.`);
+      onToast(`Đã chuyển sang tài khoản ${clean}.`);
     } catch (e: any) {
       onToast(e.message, true);
     } finally {
@@ -140,11 +141,9 @@ export const HistoryPanel: React.FC<Props> = ({
       await loadAll();
       const staleNote =
         ns.staled_fields && ns.staled_fields.length > 0
-          ? ` — ${ns.staled_fields.length} tiêu chí chuyển sang quá hạn (stale)!`
+          ? ` (${ns.staled_fields.length} tiêu chí chuyển sang cần xác nhận lại)`
           : "";
-      onToast(
-        `Đã tua +${days} ngày tới ${res.now_vn.slice(0, 16).replace("T", " ")} và mở phiên mới${staleNote}`
-      );
+      onToast(`Đã tua thời gian +${days} ngày tới ${res.now_vn.slice(0, 16).replace("T", " ")}${staleNote}`);
     } catch (e: any) {
       onToast(e.message, true);
     } finally {
@@ -185,7 +184,7 @@ export const HistoryPanel: React.FC<Props> = ({
       await api.deleteHistorySession(sid);
       if (selectedSessionId === sid) setSelectedSessionId(null);
       await loadAll();
-      onToast(`Đã xóa phiên ${sid}.`);
+      onToast("Đã xóa cuộc trò chuyện.");
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -196,7 +195,7 @@ export const HistoryPanel: React.FC<Props> = ({
       const res = await api.toggleShortlist(listingId, overview?.user_id);
       await onRefreshHealth();
       await loadAll();
-      onToast(res.in_shortlist ? `Đã lưu ${listingId} vào shortlist.` : `Đã gỡ ${listingId} khỏi shortlist.`);
+      onToast(res.in_shortlist ? "Đã lưu căn hộ vào danh sách yêu thích." : "Đã bỏ lưu căn hộ.");
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -207,7 +206,7 @@ export const HistoryPanel: React.FC<Props> = ({
       await api.clearSeenHistory(overview?.user_id);
       await onRefreshHealth();
       await loadAll();
-      onToast("Đã xóa danh sách tin đã xem — có thể test lại 'Có căn nào mới không?'.");
+      onToast("Đã làm mới lịch sử căn đã xem.");
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -216,7 +215,7 @@ export const HistoryPanel: React.FC<Props> = ({
   const formatBriefVal = (field: string, val: any): string => {
     if (val === null || val === undefined) return "—";
     if (field === "budget_max_vnd" || field === "budget_min_vnd") return formatVnd(val);
-    if (field === "bedrooms") return Number(val) === 0 ? "Studio" : `${val}PN`;
+    if (field === "bedrooms") return Number(val) === 0 ? "Studio" : `${val} phòng ngủ`;
     if (field === "size_min_m2") return `Từ ${val}m²`;
     if (Array.isArray(val)) return val.join(", ");
     if (typeof val === "object" && val.name) return val.name;
@@ -224,9 +223,7 @@ export const HistoryPanel: React.FC<Props> = ({
   };
 
   const activeUserId = overview?.user_id || "R001";
-  const allUserIds = Array.from(
-    new Set([...PRESET_USER_IDS, ...users.map((u) => u.user_id)])
-  );
+  const allUserIds = Array.from(new Set([...PRESET_USER_IDS, ...users.map((u) => u.user_id)]));
   const userMap = new Map(users.map((u) => [u.user_id, u]));
   const shortlistSet = new Set(overview?.memory.shortlist || []);
   const contactedSet = new Set(overview?.memory.contacted_ids || []);
@@ -240,19 +237,23 @@ export const HistoryPanel: React.FC<Props> = ({
       <div key={item.id} className="hist-listing-card">
         <div className="hist-listing-top">
           <div className="hist-listing-badges">
-            <span className="rank-pill mono">{item.id}</span>
-            {badgeLabel && <span className="tag neutral">{badgeLabel}</span>}
-            {contacted && <span className="tag confirmed">Đã liên hệ</span>}
+            <span className="tag neutral">{item.area}</span>
+            {badgeLabel && <span className="tag confirmed">{badgeLabel}</span>}
+            {contacted && <span className="tag inferred">Đã liên hệ</span>}
           </div>
-          <strong className="mono">{formatVnd(item.price_vnd)}</strong>
+          <strong style={{ color: "var(--accent)" }}>{formatVnd(item.price_vnd)}</strong>
         </div>
         <div className="hist-listing-title">{item.title}</div>
+        {item.address_hint && (
+          <div className="listing-address-line" style={{ fontSize: 12 }}>
+            <IconMapPin size={12} />
+            <span>{item.address_hint}</span>
+          </div>
+        )}
         <div className="hist-listing-meta">
-          <span>{item.area}</span>
+          <span>{item.bedrooms === 0 ? "Studio" : `${item.bedrooms} phòng ngủ`}</span>
           <span>·</span>
-          <span>{item.bedrooms === 0 ? "Studio" : `${item.bedrooms}PN`}</span>
-          <span>·</span>
-          <span>{Math.round(item.size_m2)}m²</span>
+          <span>{Math.round(item.size_m2)} m²</span>
           <span>·</span>
           <span className="mono">{item.contact.phone}</span>
         </div>
@@ -263,14 +264,10 @@ export const HistoryPanel: React.FC<Props> = ({
             onClick={() => handleToggleShortlist(item.id)}
           >
             <IconBookmark size={12} />
-            <span>{inShort ? "Bỏ shortlist" : "Lưu shortlist"}</span>
+            <span>{inShort ? "Đã lưu" : "Lưu tin"}</span>
           </button>
-          <button
-            type="button"
-            className="btn ghost xs"
-            onClick={() => onAskListingInChat(item.id)}
-          >
-            <span>Hỏi trong Chat</span>
+          <button type="button" className="btn ghost xs" onClick={() => onAskListingInChat(item.id)}>
+            <span>Hỏi tiếp</span>
             <IconArrowRight size={11} />
           </button>
         </div>
@@ -282,195 +279,173 @@ export const HistoryPanel: React.FC<Props> = ({
     <div className="page-shell">
       <header className="page-header">
         <div>
-          <p className="page-kicker mono">USER HISTORY & MEMORY LAB · {activeUserId}</p>
-          <h1 className="page-title">Lịch sử người dùng & Kịch bản kiểm thử</h1>
+          <p className="page-kicker">HOẠT ĐỘNG CÁ NHÂN · {activeUserId}</p>
+          <h1 className="page-title">Lịch sử tìm nhà & Căn hộ đã lưu</h1>
           <p className="page-desc">
-            Nạp nhanh 6 kịch bản lịch sử thực tế, đổi hồ sơ người thuê để test cách ly dữ liệu, tua thời gian test quá hạn TTL 30 ngày và tiếp tục lại mọi phiên hội thoại quá khứ.
+            Xem lại các cuộc trò chuyện trước, danh sách căn hộ đã lưu và lịch hẹn xem nhà của bạn.
           </p>
         </div>
-
         <div className="page-header-actions">
           <button
             type="button"
-            className="btn sm"
-            disabled={busyAction}
-            onClick={() => handleShiftClock(7)}
-            title="Tua đồng hồ +7 ngày và mở phiên mới"
+            className={`btn sm ${labOpen ? "primary" : "subtle"}`}
+            onClick={() => setLabOpen((v) => !v)}
           >
-            <IconClock size={13} />
-            <span>+7 ngày</span>
-          </button>
-          <button
-            type="button"
-            className="btn sm"
-            disabled={busyAction}
-            onClick={() => handleShiftClock(31)}
-            title="Tua +31 ngày & mở phiên mới để kiểm chứng chuyển trạng thái stale (TTL >30 ngày)"
-          >
-            <IconClock size={13} />
-            <span>+31 ngày (test TTL)</span>
+            <IconSliders size={13} />
+            <span>{labOpen ? "Thu gọn kịch bản mẫu" : "Kịch bản mẫu & Đổi User (6)"}</span>
           </button>
         </div>
       </header>
 
-      {/* Multi-User Profile Switcher */}
-      <section className="panel-surface">
-        <div className="section-head">
-          <div>
-            <h2>Hồ sơ người thuê (Test cách ly bộ nhớ nhiều user)</h2>
-            <p className="section-sub">
-              Mỗi mã người dùng giữ riêng Search Brief, tin đã xem, shortlist, phiên hội thoại và lịch hẹn.
-            </p>
-          </div>
-          <div className="inline-control" style={{ maxWidth: 230 }}>
-            <input
-              value={customUserInput}
-              onChange={(e) => setCustomUserInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSwitchUser(customUserInput)}
-              placeholder="Mã khác (VD: R009)"
-              aria-label="Nhập mã người dùng tùy chỉnh"
-            />
-            <button
-              type="button"
-              className="btn sm"
-              disabled={!customUserInput.trim() || busyAction}
-              onClick={() => handleSwitchUser(customUserInput)}
-            >
-              Chuyển
-            </button>
-          </div>
-        </div>
+      {/* Collapsible Scenario & Multi-User Testing Lab */}
+      {labOpen && (
+        <section className="lab-collapsible">
+          <div className="lab-collapsible-body">
+            <div>
+              <div className="section-head">
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 14 }}>Chuyển tài khoản người thuê & Giả lập thời gian</h3>
+                  <p className="section-sub">
+                    Kiểm chứng mỗi người dùng có bộ nhớ độc lập, hoặc tua +31 ngày để kiểm tra tiêu chí cũ hết hạn.
+                  </p>
+                </div>
+                <div className="row-actions">
+                  <button type="button" className="btn xs" disabled={busyAction} onClick={() => handleShiftClock(7)}>
+                    <IconClock size={12} /> +7 ngày
+                  </button>
+                  <button type="button" className="btn xs" disabled={busyAction} onClick={() => handleShiftClock(31)}>
+                    <IconClock size={12} /> +31 ngày (hết hạn TTL)
+                  </button>
+                  <div className="inline-control" style={{ maxWidth: 185 }}>
+                    <input
+                      value={customUserInput}
+                      onChange={(e) => setCustomUserInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleSwitchUser(customUserInput)}
+                      placeholder="User khác (R009)"
+                    />
+                    <button
+                      type="button"
+                      className="btn xs"
+                      disabled={!customUserInput.trim() || busyAction}
+                      onClick={() => handleSwitchUser(customUserInput)}
+                    >
+                      Đổi
+                    </button>
+                  </div>
+                </div>
+              </div>
 
-        <div className="user-pill-grid">
-          {allUserIds.map((uid) => {
-            const u = userMap.get(uid);
-            const isActive = uid === activeUserId;
-            return (
-              <button
-                key={uid}
-                type="button"
-                className={`user-profile-pill ${isActive ? "active" : ""}`}
-                disabled={busyAction}
-                onClick={() => handleSwitchUser(uid)}
-              >
-                <div className="user-pill-top">
-                  <span className="user-pill-id mono">
-                    <IconUser size={13} />
-                    {uid}
-                  </span>
-                  {u && u.stale_count > 0 && <span className="tag stale">{u.stale_count} stale</span>}
-                  {u && u.conflicts_count > 0 && <span className="tag danger">{u.conflicts_count} mâu thuẫn</span>}
-                </div>
-                <div className="user-pill-brief mono">
-                  {u && u.brief_compact !== "empty" ? u.brief_compact : "Bộ nhớ trống"}
-                </div>
-                <div className="user-pill-meta">
-                  <span>{u?.sessions_count ?? 0} phiên</span>
-                  <span>·</span>
-                  <span>{u?.seen_count ?? 0} đã xem</span>
-                  <span>·</span>
-                  <span>{u?.bookings_count ?? 0} lịch hẹn</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+              <div className="user-pill-grid">
+                {allUserIds.map((uid) => {
+                  const u = userMap.get(uid);
+                  const isActive = uid === activeUserId;
+                  return (
+                    <button
+                      key={uid}
+                      type="button"
+                      className={`user-profile-pill ${isActive ? "active" : ""}`}
+                      disabled={busyAction}
+                      onClick={() => handleSwitchUser(uid)}
+                    >
+                      <div className="user-pill-top">
+                        <span className="user-pill-id mono">
+                          <IconUser size={13} />
+                          {uid}
+                        </span>
+                        {u && u.stale_count > 0 && <span className="tag stale">{u.stale_count} quá hạn</span>}
+                        {u && u.conflicts_count > 0 && <span className="tag danger">{u.conflicts_count} mâu thuẫn</span>}
+                      </div>
+                      <div className="user-pill-meta">
+                        <span>{u?.sessions_count ?? 0} phiên</span>
+                        <span>·</span>
+                        <span>{u?.seen_count ?? 0} đã xem</span>
+                        <span>·</span>
+                        <span>{u?.bookings_count ?? 0} lịch hẹn</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-      {/* Active User KPIs */}
+            <div style={{ borderTop: "1px solid var(--border)", paddingTop: 14 }}>
+              <h3 style={{ margin: "0 0 4px", fontSize: 14 }}>Nạp nhanh 6 kịch bản lịch sử người dùng</h3>
+              <p className="section-sub">
+                Tự động tạo lịch sử hội thoại nhiều phiên, căn đã xem, lịch hẹn và các tình huống thực tế để trải nghiệm ngay.
+              </p>
+              <div className="scenario-grid">
+                {scenarios.map((sc) => {
+                  const isBusy = busyScenarioId === sc.id;
+                  return (
+                    <article key={sc.id} className="scenario-card" style={{ background: "var(--surface)" }}>
+                      <div className="scenario-head">
+                        <span className="rank-pill is-top">{sc.code}</span>
+                        <span className="tag neutral">{sc.target_user_id}</span>
+                      </div>
+                      <h4 className="scenario-title">{sc.title}</h4>
+                      <p className="scenario-desc">{sc.summary}</p>
+                      <ul className="scenario-checks">
+                        {sc.what_it_tests.map((line, idx) => (
+                          <li key={idx}>
+                            <IconCheck size={12} />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="scenario-actions">
+                        <button
+                          type="button"
+                          className="btn primary sm"
+                          disabled={busyScenarioId !== null}
+                          onClick={() => handleLoadScenario(sc, true)}
+                        >
+                          <IconPlay size={12} />
+                          <span>{isBusy ? "Đang nạp..." : "Nạp & Mở Chat"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn ghost sm"
+                          disabled={busyScenarioId !== null}
+                          onClick={() => handleLoadScenario(sc, false)}
+                        >
+                          Nạp & Xem tại đây
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Clean Summary Strip */}
       {overview && (
-        <div className="stats-strip stats-strip-5">
+        <div className="stats-strip">
           <div className="stat-cell">
-            <span className="stat-label">Phiên của {overview.user_id}</span>
-            <strong className="stat-val mono">
-              {overview.stats.sessions_count} <span className="stat-sub">({overview.stats.total_turns} lượt)</span>
+            <span className="stat-label">Cuộc trò chuyện</span>
+            <strong className="stat-val">{overview.stats.sessions_count} phiên</strong>
+          </div>
+          <div className="stat-cell">
+            <span className="stat-label">Căn hộ đã lưu / đã xem</span>
+            <strong className="stat-val">
+              {overview.stats.shortlist_count} đã lưu · {overview.stats.seen_count} đã xem
             </strong>
           </div>
           <div className="stat-cell">
-            <span className="stat-label">Search Brief</span>
-            <strong className="stat-val mono">
-              v{overview.stats.brief_version}{" "}
-              <span className="stat-sub">
-                ({overview.stats.confirmed_count}C / {overview.stats.inferred_count}I / {overview.stats.stale_count}S)
-              </span>
-            </strong>
-          </div>
-          <div className="stat-cell">
-            <span className="stat-label">Tin đã xem</span>
-            <strong className="stat-val mono">{overview.stats.seen_count}</strong>
-          </div>
-          <div className="stat-cell">
-            <span className="stat-label">Shortlist</span>
-            <strong className="stat-val mono">{overview.stats.shortlist_count}</strong>
-          </div>
-          <div className="stat-cell">
-            <span className="stat-label">Lịch hẹn & Nhắn chủ</span>
-            <strong className="stat-val mono">
-              {overview.stats.bookings_count} / {overview.stats.outbox_count}
+            <span className="stat-label">Lịch hẹn & Liên hệ</span>
+            <strong className="stat-val">
+              {overview.stats.bookings_count} lịch hẹn · {overview.stats.outbox_count} tin nhắn
             </strong>
           </div>
         </div>
       )}
 
-      {/* 6 Interactive User History Test Scenarios */}
-      <section className="panel-surface">
-        <div className="section-head">
-          <div>
-            <h2>Bộ 6 kịch bản kiểm thử lịch sử User (1-Click Seed)</h2>
-            <p className="section-sub">
-              Sinh động 100% từ dữ liệu thật trong DB hiện tại — tương thích cả bộ 76 tin mẫu lẫn file JSON giám khảo nạp vào.
-            </p>
-          </div>
-        </div>
-
-        <div className="scenario-grid">
-          {scenarios.map((sc) => {
-            const isBusy = busyScenarioId === sc.id;
-            return (
-              <article key={sc.id} className="scenario-card">
-                <div className="scenario-head">
-                  <span className="rank-pill mono is-top">{sc.code}</span>
-                  <span className="tag neutral mono">User {sc.target_user_id}</span>
-                </div>
-                <h3 className="scenario-title">{sc.title}</h3>
-                <p className="scenario-desc">{sc.summary}</p>
-                <ul className="scenario-checks">
-                  {sc.what_it_tests.map((line, idx) => (
-                    <li key={idx}>
-                      <IconCheck size={12} />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="scenario-actions">
-                  <button
-                    type="button"
-                    className="btn primary sm"
-                    disabled={busyScenarioId !== null}
-                    onClick={() => handleLoadScenario(sc, true)}
-                  >
-                    <IconPlay size={12} />
-                    <span>{isBusy ? "Đang nạp..." : "Nạp & Test trong Chat"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost sm"
-                    disabled={busyScenarioId !== null}
-                    onClick={() => handleLoadScenario(sc, false)}
-                  >
-                    Nạp & Xem tại đây
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Persisted User History Explorer */}
+      {/* Main Personal History Explorer */}
       {overview && (
         <section className="panel-surface">
-          <div className="history-subnav" role="tablist" aria-label="Chi tiết lịch sử người dùng">
+          <div className="history-subnav" role="tablist" aria-label="Danh mục lịch sử">
             <button
               type="button"
               role="tab"
@@ -479,7 +454,7 @@ export const HistoryPanel: React.FC<Props> = ({
               onClick={() => setInnerTab("sessions")}
             >
               <IconHistory size={14} />
-              <span>Phiên hội thoại ({overview.sessions.length})</span>
+              <span>Trò chuyện trước ({overview.sessions.length})</span>
             </button>
             <button
               type="button"
@@ -489,7 +464,7 @@ export const HistoryPanel: React.FC<Props> = ({
               onClick={() => setInnerTab("listings")}
             >
               <IconBookmark size={14} />
-              <span>Đã xem & Shortlist ({overview.stats.seen_count})</span>
+              <span>Căn đã lưu & đã xem ({overview.stats.seen_count})</span>
             </button>
             <button
               type="button"
@@ -499,7 +474,7 @@ export const HistoryPanel: React.FC<Props> = ({
               onClick={() => setInnerTab("actions")}
             >
               <IconCalendar size={14} />
-              <span>Lịch hẹn & Nhắn chủ ({overview.stats.bookings_count + overview.stats.outbox_count})</span>
+              <span>Lịch hẹn xem nhà ({overview.stats.bookings_count + overview.stats.outbox_count})</span>
             </button>
             <button
               type="button"
@@ -509,20 +484,19 @@ export const HistoryPanel: React.FC<Props> = ({
               onClick={() => setInnerTab("brief_history")}
             >
               <IconClock size={14} />
-              <span>Biến đổi Brief ({overview.brief_history.length})</span>
+              <span>Lịch sử đổi tiêu chí ({overview.brief_history.length})</span>
             </button>
           </div>
 
-          {/* Inner Tab 1: Sessions & Transcripts */}
           {innerTab === "sessions" && (
             <div className="sessions-split">
               <div className="sessions-list">
                 {overview.sessions.length === 0 ? (
                   <div className="empty-hint">
-                    Người dùng {overview.user_id} chưa có phiên hội thoại nào. Hãy nạp một kịch bản ở trên hoặc bắt đầu chat.
+                    Chưa có cuộc trò chuyện nào. Bạn có thể bắt đầu tìm nhà hoặc bấm "Kịch bản mẫu & Đổi User" ở góc trên để nạp dữ liệu thử nghiệm.
                   </div>
                 ) : (
-                  overview.sessions.map((s) => {
+                  overview.sessions.map((s, idx) => {
                     const isSel = s.session_id === selectedSessionId;
                     const isCurrent = s.session_id === activeSessionId;
                     return (
@@ -535,18 +509,14 @@ export const HistoryPanel: React.FC<Props> = ({
                         onKeyDown={(e) => e.key === "Enter" && setSelectedSessionId(s.session_id)}
                       >
                         <div className="session-row-top">
-                          <span className="mono session-id">{s.session_id}</span>
-                          <div className="session-row-tags">
-                            {isCurrent && <span className="tag confirmed">Đang mở</span>}
-                            <span className="tag neutral">{STAGE_LABELS[s.stage] || s.stage}</span>
-                          </div>
-                        </div>
-                        <div className="session-row-preview">
-                          {s.first_user_text || "Phiên mới chưa có tin nhắn"}
+                          <span className="session-id">
+                            {s.first_user_text ? s.first_user_text.slice(0, 42) : `Phiên trò chuyện #${overview.sessions.length - idx}`}
+                          </span>
+                          {isCurrent && <span className="tag confirmed">Đang mở</span>}
                         </div>
                         <div className="session-row-foot">
-                          <span className="mono">{s.turn_count} lượt · {s.message_count} tin</span>
-                          <span className="mono">{s.updated_at.slice(0, 16).replace("T", " ")}</span>
+                          <span>{STAGE_LABELS[s.stage] || s.stage} · {s.turn_count} lượt</span>
+                          <span>{s.updated_at.slice(0, 16).replace("T", " ")}</span>
                         </div>
                       </div>
                     );
@@ -556,17 +526,17 @@ export const HistoryPanel: React.FC<Props> = ({
 
               <div className="session-transcript-pane">
                 {!selectedSession ? (
-                  <div className="empty-hint">Chọn một phiên bên trái để xem nội dung chi tiết hoặc tiếp tục trò chuyện.</div>
+                  <div className="empty-hint">Chọn một cuộc trò chuyện bên trái để đọc lại hoặc tiếp tục trao đổi.</div>
                 ) : (
                   <>
                     <div className="transcript-head">
                       <div>
-                        <div className="transcript-title mono">
-                          {selectedSession.session_id} · {selectedSession.user_id}
+                        <div className="transcript-title">
+                          {selectedSession.first_user_text || "Phiên trò chuyện mới"}
                         </div>
                         <div className="cell-sub">
-                          Giai đoạn: {STAGE_LABELS[selectedSession.stage] || selectedSession.stage}
-                          {selectedSession.focus_listing_id ? ` · Focus: ${selectedSession.focus_listing_id}` : ""}
+                          {STAGE_LABELS[selectedSession.stage] || selectedSession.stage} · Cập nhật{" "}
+                          {selectedSession.updated_at.slice(0, 16).replace("T", " ")}
                         </div>
                       </div>
                       <div className="row-actions">
@@ -576,12 +546,12 @@ export const HistoryPanel: React.FC<Props> = ({
                           onClick={() => onResumeSession(selectedSession.session_id, selectedSession.user_id)}
                         >
                           <IconPlay size={12} />
-                          <span>Tiếp tục phiên này</span>
+                          <span>Tiếp tục cuộc trò chuyện</span>
                         </button>
                         <button
                           type="button"
                           className="btn ghost sm"
-                          aria-label={`Xóa phiên ${selectedSession.session_id}`}
+                          aria-label="Xóa cuộc trò chuyện"
                           onClick={() => handleDeleteSession(selectedSession.session_id)}
                         >
                           <IconTrash size={13} />
@@ -590,41 +560,20 @@ export const HistoryPanel: React.FC<Props> = ({
                     </div>
 
                     {loadingSession ? (
-                      <div className="empty-hint">Đang tải nội dung phiên...</div>
+                      <div className="empty-hint">Đang tải nội dung...</div>
                     ) : sessionMessages.length === 0 ? (
                       <div className="empty-hint">
-                        Phiên này vừa được khởi tạo và chưa có tin nhắn nào. Bấm "Tiếp tục phiên này" để chat trên bộ nhớ của {selectedSession.user_id}.
+                        Phiên mới chưa có tin nhắn. Bấm "Tiếp tục cuộc trò chuyện" để bắt đầu tìm nhà.
                       </div>
                     ) : (
                       <div className="transcript-stream">
                         {sessionMessages.map((m) => (
                           <div key={m.id} className={`transcript-msg ${m.role}`}>
                             <div className="transcript-msg-meta">
-                              <span className="mono">
-                                {m.role === "user" ? selectedSession.user_id : "GoFind"} · Lượt {m.turn}
-                              </span>
-                              {m.role === "assistant" && m.payload?.fastpath_used && (
-                                <span className="tag confirmed">
-                                  <IconBolt size={10} /> FastPath · 0 tok
-                                </span>
-                              )}
-                              {m.role === "assistant" &&
-                                !m.payload?.fastpath_used &&
-                                m.payload?.turn_tokens?.total_tokens != null && (
-                                  <span className="tag neutral mono">
-                                    {m.payload.turn_tokens.total_tokens} tok
-                                  </span>
-                                )}
-                              <span className="mono cell-sub">
-                                {m.created_at.slice(0, 16).replace("T", " ")}
-                              </span>
+                              <strong>{m.role === "user" ? "Bạn" : "GoFind"}</strong>
+                              <span className="cell-sub">{m.created_at.slice(11, 16)}</span>
                             </div>
                             <div className="transcript-msg-text">{m.text}</div>
-                            {Array.isArray(m.payload?.listings) && m.payload.listings.length > 0 && (
-                              <div className="transcript-msg-ids mono">
-                                Tin trả về: {m.payload.listings.map((l: any) => l.id).join(", ")}
-                              </div>
-                            )}
                           </div>
                         ))}
                       </div>
@@ -635,39 +584,33 @@ export const HistoryPanel: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Inner Tab 2: Seen & Shortlist */}
           {innerTab === "listings" && (
             <div className="history-listings-wrap">
               <div className="section-head">
                 <div>
-                  <h3>Shortlist ({overview.memory.shortlist_listings.length}) & Tin đã xem ({overview.memory.seen_listings.length})</h3>
-                  <p className="section-sub">
-                    Tin đã xem được loại trừ khi bạn hỏi "Có căn nào mới không?". Mọi số điện thoại đều tuân thủ che SĐT theo vai xem ({overview.viewer.role}).
-                  </p>
+                  <h3 style={{ margin: 0 }}>Căn hộ đã lưu ({overview.memory.shortlist_listings.length}) & Đã xem ({overview.memory.seen_listings.length})</h3>
                 </div>
                 {overview.stats.seen_count > 0 && (
                   <button type="button" className="btn ghost sm" onClick={handleClearSeen}>
                     <IconTrash size={13} />
-                    <span>Xóa lịch sử đã xem</span>
+                    <span>Làm mới danh sách đã xem</span>
                   </button>
                 )}
               </div>
 
               {overview.memory.shortlist_listings.length > 0 && (
                 <div className="hist-group">
-                  <div className="hist-group-label">Shortlist đã lưu</div>
+                  <div className="hist-group-label">Căn hộ yêu thích đã lưu</div>
                   <div className="hist-listing-grid">
-                    {overview.memory.shortlist_listings.map((item) =>
-                      renderListingMiniCard(item, "Shortlist")
-                    )}
+                    {overview.memory.shortlist_listings.map((item) => renderListingMiniCard(item, "Đã lưu"))}
                   </div>
                 </div>
               )}
 
               <div className="hist-group">
-                <div className="hist-group-label">Tất cả tin đã xem ({overview.memory.seen_listings.length})</div>
+                <div className="hist-group-label">Căn hộ đã xem gần đây</div>
                 {overview.memory.seen_listings.length === 0 ? (
-                  <div className="empty-hint">Chưa có tin đăng nào trong lịch sử đã xem.</div>
+                  <div className="empty-hint">Bạn chưa xem căn hộ nào.</div>
                 ) : (
                   <div className="hist-listing-grid">
                     {overview.memory.seen_listings.map((item) => renderListingMiniCard(item))}
@@ -677,41 +620,32 @@ export const HistoryPanel: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Inner Tab 3: Bookings & Outbox */}
           {innerTab === "actions" && (
             <div className="history-actions-wrap">
               <div className="hist-group">
                 <div className="hist-group-label">
-                  <IconCalendar size={13} /> Lịch hẹn xem nhà đã xác nhận ({overview.bookings.length})
+                  <IconCalendar size={13} /> Lịch hẹn xem nhà ({overview.bookings.length})
                 </div>
                 {overview.bookings.length === 0 ? (
-                  <div className="empty-hint">Chưa có lịch hẹn xem nhà nào cho {overview.user_id}.</div>
+                  <div className="empty-hint">Bạn chưa có lịch hẹn xem nhà nào.</div>
                 ) : (
                   <div className="table-scroll">
                     <table className="minimal-table">
                       <thead>
                         <tr>
-                          <th>Mã đặt lịch</th>
                           <th>Căn hộ</th>
-                          <th>Khung giờ xem</th>
-                          <th>Thời điểm xác nhận</th>
+                          <th>Khu vực</th>
+                          <th>Thời gian hẹn</th>
+                          <th className="num">Giá thuê</th>
                         </tr>
                       </thead>
                       <tbody>
                         {overview.bookings.map((b) => (
                           <tr key={b.id}>
-                            <td className="mono cell-primary">{b.id}</td>
-                            <td>
-                              <div className="cell-primary">
-                                {b.listing_id} — {b.listing_title}
-                              </div>
-                              <div className="cell-sub">
-                                {b.listing_area}
-                                {b.price_vnd ? ` · ${formatVnd(b.price_vnd)}` : ""}
-                              </div>
-                            </td>
-                            <td className="mono">{formatSlotShort(b.slot)}</td>
-                            <td className="mono cell-sub">{b.created_at.slice(0, 16).replace("T", " ")}</td>
+                            <td className="cell-primary">{b.listing_title}</td>
+                            <td>{b.listing_area}</td>
+                            <td>{formatSlotShort(b.slot)}</td>
+                            <td className="num">{b.price_vnd ? formatVnd(b.price_vnd) : "—"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -725,16 +659,16 @@ export const HistoryPanel: React.FC<Props> = ({
                   <IconMail size={13} /> Tin nhắn đã gửi chủ nhà ({overview.outbox.length})
                 </div>
                 {overview.outbox.length === 0 ? (
-                  <div className="empty-hint">Chưa có tin nhắn nào đã xác nhận gửi cho chủ nhà.</div>
+                  <div className="empty-hint">Bạn chưa gửi tin nhắn nào cho chủ nhà.</div>
                 ) : (
                   <div className="outbox-list">
                     {overview.outbox.map((o) => (
                       <div key={o.id} className="outbox-item">
                         <div className="outbox-head">
-                          <span className="mono cell-primary">
-                            {o.id} · {o.listing_id} → {o.owner_name} ({o.owner_id})
+                          <span className="cell-primary">
+                            Gửi {o.owner_name} — {o.listing_title}
                           </span>
-                          <span className="mono cell-sub">{o.sent_at.slice(0, 16).replace("T", " ")}</span>
+                          <span className="cell-sub">{o.sent_at.slice(0, 16).replace("T", " ")}</span>
                         </div>
                         <p className="outbox-text">{o.message_text}</p>
                       </div>
@@ -745,49 +679,44 @@ export const HistoryPanel: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Inner Tab 4: Brief Evolution Timeline */}
           {innerTab === "brief_history" && (
             <div className="history-brief-wrap">
               {overview.memory.brief?.conflicts?.length > 0 && (
                 <div className="alert-banner danger" style={{ marginBottom: 14 }}>
                   <div className="alert-head">
                     <IconAlert size={14} />
-                    <strong>Đang có {overview.memory.brief.conflicts.length} mâu thuẫn chưa chốt</strong>
+                    <strong>Có tiêu chí đang chờ bạn xác nhận lại</strong>
                   </div>
                   {overview.memory.brief.conflicts.map((c: any, idx: number) => (
                     <div key={idx} className="alert-line">
-                      {fieldLabels[c.field] || c.field}: Đã chốt{" "}
-                      <strong>{formatBriefVal(c.field, c.confirmed_value)}</strong> vs Mới nhắc{" "}
-                      <strong>{formatBriefVal(c.field, c.candidate_value)}</strong> ({c.evidence})
+                      {fieldLabels[c.field] || c.field}: Đã lưu{" "}
+                      <strong>{formatBriefVal(c.field, c.confirmed_value)}</strong> hay đổi sang{" "}
+                      <strong>{formatBriefVal(c.field, c.candidate_value)}</strong>?
                     </div>
                   ))}
                 </div>
               )}
 
               {overview.brief_history.length === 0 ? (
-                <div className="empty-hint">
-                  Chưa có sự thay đổi/cập nhật nào được ghi nhận trong lịch sử Search Brief của {overview.user_id}.
-                </div>
+                <div className="empty-hint">Chưa có lịch sử thay đổi tiêu chí tìm nhà.</div>
               ) : (
                 <div className="table-scroll">
                   <table className="minimal-table">
                     <thead>
                       <tr>
-                        <th>Thời gian</th>
+                        <th>Thời điểm</th>
                         <th>Tiêu chí</th>
-                        <th>Giá trị trước</th>
-                        <th>Giá trị sau</th>
-                        <th>Nguồn</th>
+                        <th>Trước đó</th>
+                        <th>Cập nhật thành</th>
                       </tr>
                     </thead>
                     <tbody>
                       {overview.brief_history.map((h, idx) => (
                         <tr key={idx}>
-                          <td className="mono cell-sub">{h.at.slice(0, 19).replace("T", " ")}</td>
+                          <td className="cell-sub">{h.at.slice(0, 16).replace("T", " ")}</td>
                           <td className="cell-primary">{fieldLabels[h.field] || h.field}</td>
                           <td className="cell-sub">{formatBriefVal(h.field, h.old)}</td>
                           <td className="cell-primary">{formatBriefVal(h.field, h.new)}</td>
-                          <td className="mono cell-sub">{h.by}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -133,7 +133,7 @@ class ListingRepository:
             ).fetchone()
             if not row:
                 return ""
-            return sanitize_for_detail(row["description_raw"], max_chars=300)
+            return sanitize_for_detail(row["description_raw"], max_chars=420)
 
     def get_distinct_areas(self, *, only_active: bool = True) -> list[str]:
         q = (

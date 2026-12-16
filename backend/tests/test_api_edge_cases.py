@@ -32,7 +32,7 @@ def test_admin_import_append_vs_replace_and_validation(api_client: TestClient):
     bad = api_client.post("/api/admin/listings?mode=append", json={"listings": [{"id": "BAD"}]})
     assert bad.status_code == 422
 
-    # Append 1 brand-new listing -> total increases from 76 to 77
+    # Append 1 brand-new listing -> total increases from 220 to 221
     extra = {
         "places": [],
         "listings": [
@@ -58,7 +58,7 @@ def test_admin_import_append_vs_replace_and_validation(api_client: TestClient):
     }
     r_app = api_client.post("/api/admin/listings?mode=append", json=extra)
     assert r_app.status_code == 200
-    assert r_app.json()["total_listings"] == 77
+    assert r_app.json()["total_listings"] == 221
 
     # Phone masked for renter on appended listing!
     l999 = api_client.get("/api/listings/L999").json()

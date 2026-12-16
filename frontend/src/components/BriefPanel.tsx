@@ -133,11 +133,10 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
     <div className="page-shell">
       <header className="page-header">
         <div>
-          <p className="page-kicker mono">SEARCH BRIEF · {data.user_id} · v{brief.version}</p>
-          <h1 className="page-title">Bộ nhớ tìm kiếm của bạn</h1>
+          <p className="page-kicker">TIÊU CHÍ TÌM THUÊ CÁ NHÂN</p>
+          <h1 className="page-title">Nhu cầu tìm nhà của bạn</h1>
           <p className="page-desc">
-            Tiêu chí được lưu bền qua các phiên mới. Bản rút gọn gửi cho model giúp giảm token tối đa:{" "}
-            <code className="inline-code">{data.compact}</code>
+            Xem, chỉnh sửa hoặc bỏ từng tiêu chí bất kỳ lúc nào để GoFind gợi ý căn hộ sát mong muốn nhất.
           </p>
         </div>
 
@@ -145,7 +144,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
           {!confirmClear ? (
             <button type="button" className="btn danger-outline sm" onClick={() => setConfirmClear(true)}>
               <IconTrash size={14} />
-              <span>Xóa toàn bộ bộ nhớ</span>
+              <span>Đặt lại tiêu chí</span>
             </button>
           ) : (
             <div className="inline-confirm-row">

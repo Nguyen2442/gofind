@@ -1,32 +1,40 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { api, formatVnd } from "../api";
+import { api, formatSlotShort, formatVnd } from "../api";
 import { ListingDTO } from "../types";
-import { IconShield } from "./Icons";
+import { IconArrowRight, IconBookmark, IconClock, IconMapPin } from "./Icons";
 
 interface Props {
   refreshSignal: number;
+  onAskListing?: (listingId: string) => void;
   onToast: (msg: string, isError?: boolean) => void;
 }
 
 const PET_LABELS: Record<string, string> = {
-  all_ok: "Mọi thú cưng",
-  cat_ok: "Cho mèo",
-  dog_ok: "Cho chó",
-  no_pets: "Không",
-  unknown: "Chưa rõ",
+  all_ok: "Cho nuôi thú cưng",
+  cat_ok: "Cho nuôi mèo",
+  dog_ok: "Cho nuôi chó",
+  none: "Không thú cưng",
+  no_pets: "Không thú cưng",
+  unknown: "Thú cưng: hỏi chủ",
 };
 
-export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
+export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onAskListing, onToast }) => {
   const [data, setData] = useState<{ viewer: any; count: number; listings: ListingDTO[] } | null>(null);
+  const [shortlist, setShortlist] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [areaFilter, setAreaFilter] = useState("all");
+  const [bedroomFilter, setBedroomFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [visibleCount, setVisibleCount] = useState(24);
 
   useEffect(() => {
-    api
-      .getListings()
-      .then(setData)
+    Promise.all([api.getListings(), api.getBrief()])
+      .then(([lRes, bRes]) => {
+        setData(lRes);
+        setShortlist(bRes.shortlist || []);
+      })
       .catch((e: any) => onToast(e.message, true));
-  }, [refreshSignal]);
+  }, [refreshSignal, onToast]);
 
   const areas = useMemo(() => {
     if (!data) return [];
@@ -37,17 +45,30 @@ export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
     if (!data) return [];
     const q = query.trim().toLowerCase();
     return data.listings.filter((l) => {
+      if (viewMode === "cards" && (l.status !== "active" || !l.is_canonical)) return false;
       if (areaFilter !== "all" && l.area !== areaFilter) return false;
+      if (bedroomFilter !== "all" && String(l.bedrooms) !== bedroomFilter) return false;
       if (!q) return true;
       return (
         l.id.toLowerCase().includes(q) ||
         l.title.toLowerCase().includes(q) ||
+        (l.address_hint || "").toLowerCase().includes(q) ||
         l.area.toLowerCase().includes(q) ||
-        l.contact.name.toLowerCase().includes(q) ||
-        l.contact.owner_id.toLowerCase().includes(q)
+        l.description.toLowerCase().includes(q) ||
+        l.contact.name.toLowerCase().includes(q)
       );
     });
-  }, [data, query, areaFilter]);
+  }, [data, query, areaFilter, bedroomFilter, viewMode]);
+
+  const handleToggleSave = async (listingId: string) => {
+    try {
+      const res = await api.toggleShortlist(listingId);
+      setShortlist(res.shortlist || []);
+      onToast(res.in_shortlist ? "Đã lưu vào danh sách yêu thích." : "Đã bỏ khỏi danh sách yêu thích.");
+    } catch (e: any) {
+      onToast(e.message, true);
+    }
+  };
 
   if (!data) {
     return (
@@ -61,36 +82,48 @@ export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
     );
   }
 
+  const savedSet = new Set(shortlist);
+  const shown = viewMode === "cards" ? filtered.slice(0, visibleCount) : filtered;
+
   return (
     <div className="page-shell">
       <header className="page-header">
         <div>
-          <p className="page-kicker mono">DATASET · {data.count} LISTINGS</p>
-          <h1 className="page-title">Danh sách tin đăng</h1>
+          <p className="page-kicker">KHÁM PHÁ BẤT ĐỘNG SẢN · TP.HCM</p>
+          <h1 className="page-title">Căn hộ & nhà cho thuê</h1>
           <p className="page-desc">
-            Dữ liệu đi qua tầng che SĐT theo vai trò xem. Đổi vai trong mục <strong>Công cụ</strong> (thử chọn{" "}
-            <code className="inline-code">owner → U045</code>) để kiểm tra chỉ chủ tin mới thấy số đầy đủ.
+            Tra cứu {data.count} căn hộ tại {areas.length} quận/khu vực với địa chỉ đường, phường, nội thất và chi phí sinh hoạt minh bạch.
           </p>
         </div>
-        <span className="tag neutral mono">
-          <IconShield size={12} />
-          {data.viewer.role}
-          {data.viewer.user_id ? ` · ${data.viewer.user_id}` : ""}
-        </span>
+        <div className="page-header-actions">
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => setViewMode((m) => (m === "cards" ? "table" : "cards"))}
+          >
+            {viewMode === "cards" ? "Chế độ bảng dữ liệu" : "Chế độ thẻ căn hộ"}
+          </button>
+        </div>
       </header>
 
       <section className="panel-surface">
         <div className="filter-bar">
           <input
-            aria-label="Tìm theo mã, tiêu đề, khu vực hoặc chủ nhà"
-            placeholder="Lọc theo mã (vd L014), tiêu đề, khu vực, chủ nhà..."
+            aria-label="Tìm theo tên đường, phường, tòa nhà hoặc khu vực"
+            placeholder="Tìm theo đường, phường, dự án (VD: Nguyễn Hữu Cảnh, Thảo Điền, Vinhomes)..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisibleCount(24);
+            }}
           />
           <select
-            aria-label="Lọc theo khu vực"
+            aria-label="Chọn khu vực"
             value={areaFilter}
-            onChange={(e) => setAreaFilter(e.target.value)}
+            onChange={(e) => {
+              setAreaFilter(e.target.value);
+              setVisibleCount(24);
+            }}
           >
             <option value="all">Tất cả khu vực ({areas.length})</option>
             {areas.map((a) => (
@@ -99,64 +132,160 @@ export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
               </option>
             ))}
           </select>
-          <span className="filter-count mono">
-            {filtered.length} / {data.count} tin
-          </span>
+          <select
+            aria-label="Chọn loại phòng"
+            value={bedroomFilter}
+            onChange={(e) => {
+              setBedroomFilter(e.target.value);
+              setVisibleCount(24);
+            }}
+          >
+            <option value="all">Mọi loại phòng</option>
+            <option value="0">Studio</option>
+            <option value="1">1 phòng ngủ</option>
+            <option value="2">2 phòng ngủ</option>
+            <option value="3">3 phòng ngủ</option>
+          </select>
+          <span className="filter-count">{filtered.length} căn phù hợp</span>
         </div>
 
-        <div className="table-scroll">
-          <table className="minimal-table">
-            <thead>
-              <tr>
-                <th>Mã</th>
-                <th>Tiêu đề & nhãn</th>
-                <th>Khu vực</th>
-                <th className="num">Giá / Quy mô</th>
-                <th>Thú cưng</th>
-                <th>Chủ nhà & SĐT</th>
-                <th>Mô tả (đã che theo vai)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((l) => (
-                <tr key={l.id} className={l.status !== "active" ? "row-muted" : ""}>
-                  <td>
-                    <div className="mono cell-primary">{l.id}</div>
-                    <span className={`tag ${l.status === "active" ? "confirmed" : "neutral"}`}>
-                      {l.status}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="cell-primary">{l.title}</div>
-                    {(l.stale_price || !l.is_canonical || l.duplicate_count > 0 || l.injection_suspected) && (
-                      <div className="inline-tags">
-                        {l.stale_price && <span className="tag warn">Giá cũ</span>}
-                        {!l.is_canonical && <span className="tag neutral">Bản trùng</span>}
-                        {l.duplicate_count > 0 && <span className="tag inferred">+{l.duplicate_count} trùng</span>}
-                        {l.injection_suspected && <span className="tag danger">Injection</span>}
+        {viewMode === "cards" ? (
+          <>
+            <div className="explore-grid">
+              {shown.map((l) => {
+                const isSaved = savedSet.has(l.id);
+                return (
+                  <article key={l.id} className="property-card">
+                    <div className="listing-item-top">
+                      <span className="tag confirmed">{l.area}</span>
+                      <div className="listing-price-block">
+                        <strong className="listing-price">{formatVnd(l.price_vnd)}</strong>
+                        <span className="price-unit">/tháng</span>
                       </div>
-                    )}
-                  </td>
-                  <td>{l.area}</td>
-                  <td className="num">
-                    <div className="mono cell-primary">{formatVnd(l.price_vnd)}</div>
-                    <div className="cell-sub mono">
-                      {l.bedrooms === 0 ? "Studio" : `${l.bedrooms}PN`} · {l.size_m2}m²
                     </div>
-                  </td>
-                  <td>{PET_LABELS[l.pet_policy] || l.pet_policy}</td>
-                  <td>
-                    <div>{l.contact.name}</div>
-                    <div className="cell-sub mono">
-                      {l.contact.owner_id} · {l.contact.phone}
+
+                    <h3 className="listing-name">{l.title}</h3>
+
+                    <div className="listing-address-line">
+                      <IconMapPin size={14} />
+                      <span>{l.address_hint || l.area}</span>
                     </div>
-                  </td>
-                  <td className="desc-cell">{l.description}</td>
+
+                    <div className="listing-spec-strip">
+                      <span>{l.bedrooms === 0 ? "Studio" : `${l.bedrooms} phòng ngủ`}</span>
+                      <span className="listing-spec-dot">·</span>
+                      <span>{Math.round(l.size_m2)} m²</span>
+                      <span className="listing-spec-dot">·</span>
+                      <span>{PET_LABELS[l.pet_policy] || l.pet_policy}</span>
+                    </div>
+
+                    <p className="property-card-desc">{l.description}</p>
+
+                    <div className="listing-foot">
+                      <div className="owner-line">
+                        <span>{l.contact.name}</span>
+                        <code className="phone-code">{l.contact.phone}</code>
+                      </div>
+                      {l.viewing_slots.length > 0 && (
+                        <div className="slot-line">
+                          <IconClock size={12} />
+                          <span>Xem nhà: {l.viewing_slots.slice(0, 2).map(formatSlotShort).join(" · ")}</span>
+                        </div>
+                      )}
+                      <div className="listing-foot-row" style={{ marginTop: 6 }}>
+                        <button
+                          type="button"
+                          className={`btn xs ${isSaved ? "subtle" : "ghost"}`}
+                          onClick={() => handleToggleSave(l.id)}
+                        >
+                          <IconBookmark size={12} />
+                          <span>{isSaved ? "Đã lưu" : "Lưu tin"}</span>
+                        </button>
+                        {onAskListing && (
+                          <button
+                            type="button"
+                            className="btn primary xs"
+                            onClick={() => onAskListing(l.id)}
+                          >
+                            <span>Hỏi & hẹn xem</span>
+                            <IconArrowRight size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {filtered.length > visibleCount && (
+              <div style={{ display: "flex", justifyContent: "center", marginTop: 20 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setVisibleCount((c) => c + 24)}
+                >
+                  Xem thêm căn hộ ({filtered.length - visibleCount} căn còn lại)
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="table-scroll" style={{ marginTop: 14 }}>
+            <table className="minimal-table">
+              <thead>
+                <tr>
+                  <th>Mã</th>
+                  <th>Căn hộ & Địa chỉ</th>
+                  <th>Khu vực</th>
+                  <th className="num">Giá / Quy mô</th>
+                  <th>Thú cưng</th>
+                  <th>Liên hệ ({data.viewer.role})</th>
+                  <th>Mô tả</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {shown.map((l) => (
+                  <tr key={l.id} className={l.status !== "active" ? "row-muted" : ""}>
+                    <td>
+                      <div className="mono cell-primary">{l.id}</div>
+                      <span className={`tag ${l.status === "active" ? "confirmed" : "neutral"}`}>
+                        {l.status}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="cell-primary">{l.title}</div>
+                      <div className="cell-sub">{l.address_hint}</div>
+                      {(l.stale_price || !l.is_canonical || l.duplicate_count > 0 || l.injection_suspected) && (
+                        <div className="inline-tags">
+                          {l.stale_price && <span className="tag warn">Giá cũ</span>}
+                          {!l.is_canonical && <span className="tag neutral">Bản trùng</span>}
+                          {l.duplicate_count > 0 && <span className="tag inferred">+{l.duplicate_count} trùng</span>}
+                          {l.injection_suspected && <span className="tag danger">Injection</span>}
+                        </div>
+                      )}
+                    </td>
+                    <td>{l.area}</td>
+                    <td className="num">
+                      <div className="mono cell-primary">{formatVnd(l.price_vnd)}</div>
+                      <div className="cell-sub mono">
+                        {l.bedrooms === 0 ? "Studio" : `${l.bedrooms}PN`} · {l.size_m2}m²
+                      </div>
+                    </td>
+                    <td>{PET_LABELS[l.pet_policy] || l.pet_policy}</td>
+                    <td>
+                      <div>{l.contact.name}</div>
+                      <div className="cell-sub mono">
+                        {l.contact.owner_id} · {l.contact.phone}
+                      </div>
+                    </td>
+                    <td className="desc-cell">{l.description}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

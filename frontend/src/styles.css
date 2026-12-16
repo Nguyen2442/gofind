@@ -1,36 +1,37 @@
 :root {
-  /* Warm Monochrome + Single Architectural Terracotta Accent */
-  --canvas: #f7f6f3;
+  /* Modern PropTech Real-Estate Palette: Architectural Forest Emerald & Soft Stone */
+  --canvas: #f5f7f6;
   --surface: #ffffff;
-  --surface-subtle: #f1efea;
-  --surface-hover: #eae7e0;
-  --border: #e6e3dc;
-  --border-strong: #d2cdc3;
+  --surface-subtle: #edf2ef;
+  --surface-hover: #e2ebe6;
+  --border: #dce5e0;
+  --border-strong: #bfd0c6;
 
-  --ink: #171614;
-  --ink-secondary: #57534e;
-  --ink-muted: #8a847c;
+  --ink: #111c16;
+  --ink-secondary: #485950;
+  --ink-muted: #74857c;
 
-  --accent: #b4532a;
-  --accent-soft: #f9efea;
-  --accent-border: #ead2c6;
+  --accent: #14532d;
+  --accent-hover: #0f3f22;
+  --accent-soft: #eaf4ee;
+  --accent-border: #bddbc8;
 
-  /* Muted Semantic Pastels */
-  --ok-bg: #ecf3ee;
-  --ok-text: #275839;
-  --ok-border: #d2e4d7;
+  /* Muted Semantic Tones */
+  --ok-bg: #eaf4ee;
+  --ok-text: #14532d;
+  --ok-border: #c3dfd0;
 
-  --info-bg: #ecf2f8;
-  --info-text: #235276;
-  --info-border: #d1e2f0;
+  --info-bg: #edf3f8;
+  --info-text: #1e4e73;
+  --info-border: #cde0ef;
 
-  --warn-bg: #faf3e2;
-  --warn-text: #875610;
-  --warn-border: #ebddb9;
+  --warn-bg: #fef6e4;
+  --warn-text: #8a5808;
+  --warn-border: #edd9ad;
 
-  --danger-bg: #fbecec;
-  --danger-text: #962d2a;
-  --danger-border: #f0d0ce;
+  --danger-bg: #fceeee;
+  --danger-text: #992b2b;
+  --danger-border: #f1cece;
 
   /* Typography */
   --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
@@ -124,7 +125,7 @@ textarea {
   top: 0;
   z-index: var(--z-header);
   height: 56px;
-  background: rgba(247, 246, 243, 0.88);
+  background: rgba(245, 247, 246, 0.9);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
@@ -188,7 +189,7 @@ textarea {
 }
 
 .nav-link.active {
-  color: var(--ink);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -199,7 +200,7 @@ textarea {
   right: 12px;
   bottom: -1px;
   height: 2px;
-  background: var(--ink);
+  background: var(--accent);
 }
 
 .nav-count {
@@ -321,14 +322,14 @@ textarea {
 }
 
 .btn.primary {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: #2f2d29;
-  border-color: #2f2d29;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn.subtle {
@@ -650,8 +651,8 @@ textarea {
   max-width: 82%;
   padding: 11px 16px;
   border-radius: var(--radius-lg);
-  background: #ece9e2;
-  color: var(--ink);
+  background: var(--accent);
+  color: #ffffff;
   font-size: 14px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -802,9 +803,9 @@ textarea {
 }
 
 .listing-price {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .price-unit {
@@ -1027,8 +1028,8 @@ textarea {
 }
 
 .qr-option:hover:not(:disabled) {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
 }
 
@@ -1249,7 +1250,8 @@ textarea {
 }
 
 .composer-box:focus-within {
-  border-color: var(--ink);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .composer-box textarea {
@@ -1304,20 +1306,20 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 13px;
+  height: 34px;
+  padding: 0 15px;
   border-radius: var(--radius-sm);
   border: none;
-  background: var(--ink);
+  background: var(--accent);
   color: #ffffff;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition: background-color 150ms ease-out, transform 120ms ease-out;
 }
 
 .send-btn:hover:not(:disabled) {
-  background: #2f2d29;
+  background: var(--accent-hover);
 }
 
 .send-btn:active:not(:disabled) {
@@ -2422,8 +2424,8 @@ kbd {
     bottom: 0;
     z-index: var(--z-bottom-nav);
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    background: rgba(255, 255, 255, 0.94);
+    grid-template-columns: repeat(4, 1fr);
+    background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
@@ -2440,13 +2442,13 @@ kbd {
     border: none;
     background: transparent;
     color: var(--ink-muted);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 500;
     cursor: pointer;
   }
 
   .mobile-nav-item.active {
-    color: var(--ink);
+    color: var(--accent);
     font-weight: 600;
   }
 
@@ -3059,5 +3061,184 @@ kbd {
   .starter-list-head-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+
+/* ============================================================
+   PropTech Real-User Refinements & Property Directory Cards
+   ============================================================ */
+.brand-btn svg {
+  color: var(--accent);
+}
+
+.starter-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.starter-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease-out, box-shadow 160ms ease-out, transform 120ms ease-out;
+}
+
+.starter-card:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-whisper);
+  transform: translateY(-1px);
+}
+
+.starter-card-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.starter-card-text {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.listing-address-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.listing-address-line svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.listing-spec-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.listing-spec-dot {
+  color: var(--border-strong);
+}
+
+.listing-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.explore-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.property-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+.property-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-whisper);
+}
+
+.property-card-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lab-collapsible {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.lab-collapsible-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.lab-collapsible-head:hover {
+  background: var(--surface-subtle);
+}
+
+.lab-collapsible-body {
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--canvas);
+}
+
+.subtab-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.user-profile-pill.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+@media (max-width: 640px) {
+  .starter-cards-grid {
+    grid-template-columns: 1fr;
   }
 }

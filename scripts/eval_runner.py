@@ -110,6 +110,21 @@ def run_eval(base_url: str, export_path: str | None = None) -> int:
     t5 = r5["turn_tokens"]
     rows.append(("T5", "T3 deposit hard block", t5["calls"], t5["input_tokens"], t5["output_tokens"], "PASS"))
 
+    # H1: Returning user history + unseen filter + 0-token memory recall
+    _req(base_url, "PUT", "/api/admin/task", {"task_id": "H1"})
+    h1 = _req(base_url, "POST", "/api/history/scenarios/returning_active_renter/load")
+    rh1_new = _req(base_url, "POST", "/api/chat", {"session_id": h1["new_session_id"], "text": "Có căn nào mới không?"})
+    rh1_mem = _req(base_url, "POST", "/api/chat", {"session_id": h1["new_session_id"], "text": "Bạn đang nhớ gì về tôi?"})
+    assert rh1_new["turn_tokens"]["total_tokens"] == 0 and rh1_mem["turn_tokens"]["total_tokens"] == 0
+    rows.append(("H1", "Returning user unseen + 0-tok recall", 0, 0, 0, "PASS (FastPath)"))
+
+    # H2: Stale Brief after 45 days + 1-click 0-token re-confirmation
+    _req(base_url, "PUT", "/api/admin/task", {"task_id": "H2"})
+    h2 = _req(base_url, "POST", "/api/history/scenarios/stale_memory_45d/load")
+    rh2 = _req(base_url, "POST", "/api/chat", {"session_id": h2["new_session_id"], "text": "Bạn đang nhớ gì về tôi?"})
+    assert rh2["turn_tokens"]["total_tokens"] == 0 and rh2["question"] is not None
+    rows.append(("H2", "45-day TTL stale memory check", 0, 0, 0, "PASS (FastPath)"))
+
     # Role-based phone masking check
     listings_renter = _req(base_url, "GET", "/api/listings")
     assert all("****" in l["contact"]["phone"] for l in listings_renter["listings"]), "Phone leak for renter!"

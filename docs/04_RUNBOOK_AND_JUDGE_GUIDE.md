@@ -25,11 +25,15 @@ Mở trình duyệt tại: **http://localhost:8000**
 ```bash
 curl -s http://localhost:8000/api/health
 ```
-Kết quả kỳ vọng: `"status": "ok"`, `"listings_count": 26`, `"mode": "mock"` (tự nạp sẵn 26 tin mẫu + 6 địa điểm mốc).
+Kết quả kỳ vọng: `"status": "ok"`, `"listings_count": 220`, `"mode": "mock"` (tự nạp sẵn **220 tin đăng chi tiết** tại 18 quận/khu vực + **28 địa điểm mốc**).
 
-### Bước 3: Chạy toàn bộ 137 bài kiểm thử tự động trong container
+### Bước 3: Chạy toàn bộ 147 bài kiểm thử tự động & kịch bản chấm bài
 ```bash
-docker compose run --rm app pytest -v
+# Chạy 147 pytest trong container
+./run.sh --test
+
+# Chạy bộ kịch bản đánh giá tự động T1-T5 + H1-H2 (lịch sử user)
+python3 scripts/eval_runner.py --base-url http://localhost:8000
 ```
 
 ### Dừng & dọn dẹp

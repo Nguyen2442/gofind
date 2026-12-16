@@ -286,7 +286,10 @@ class MockProvider:
             intents.append("draft")
         if re.search(r"\b(gui tin nhan ngay|gui cho chu)\b", low):
             intents.append("send")
-        if re.search(r"\b(chi tiet|mo ta|noi that|co may lanh|co ban cong|tien ich|uu dai|phi gui xe)\b", low):
+        if re.search(
+            r"\b(chi tiet|mo ta|noi that|co may lanh|co ban cong|tien ich|uu dai|phi gui xe|dia chi|o dau|duong nao|phuong|tang may|dien nuoc|phi quan ly|tien coc|coc may thang|hop dong)\b",
+            low,
+        ):
             intents.append("detail")
 
         # Dynamic area extraction against LIVE DB areas (zero hard-coding!)
@@ -327,6 +330,18 @@ class MockProvider:
                         break
                 if "place" in spans:
                     break
+            if "place" not in spans:
+                gan_m = re.search(
+                    r"\bgần\s+([^,.;?!]+?)(?:\s*,|\s+rồi\b|\s+và\b|\s+tối đa\b|\s+dưới\b|\s+tầm\b|$)",
+                    raw_msg,
+                    re.IGNORECASE,
+                )
+                if gan_m:
+                    cand_p = gan_m.group(1).strip()
+                    if norm_vi(cand_p) not in {"day", "nha", "cho lam"} and not any(
+                        norm_vi(cand_p) == norm_vi(a) for a in found_areas
+                    ):
+                        spans["place"] = cand_p
 
         # Money span extraction (raw Vietnamese slice)
         money_m = re.search(
@@ -512,14 +527,25 @@ class MockProvider:
             head_m = re.search(r"Listing:\s*(.+)", user_text)
             q_m = re.search(r"Q:\s*(.+)", user_text)
             head_s = head_m.group(1).strip() if head_m else ""
+            cols = head_s.split("|") if head_s else []
+            lid = cols[0] if len(cols) > 0 else ""
+            title = cols[1] if len(cols) > 1 else ""
+            area = cols[2] if len(cols) > 2 else ""
+            addr = cols[3] if len(cols) > 3 else ""
+            price = cols[4] if len(cols) > 4 else ""
+            br = cols[5] if len(cols) > 5 else ""
+            m2 = cols[6] if len(cols) > 6 else ""
             q_low = norm_vi(q_m.group(1)) if q_m else ""
-            if "gia" in q_low or "tien" in q_low:
-                ans = f"Thông tin giá & quy mô: {head_s}. Chi tiết thêm: {excerpt[:180]}"
-            elif "thu cung" in q_low or "meo" in q_low or "cho" in q_low:
-                ans = f"Về chính sách thú cưng ({head_s}): {excerpt[:200]}"
+            loc_str = f"{addr} ({area})" if addr else area
+            if any(k in q_low for k in ("dia chi", "o dau", "duong", "phuong", "vi tri")):
+                ans = f"Căn {lid} ({title}) tọa lạc tại {loc_str}. Quy mô {br}, {m2}, giá {price}/tháng. {excerpt[:190]}"
+            elif any(k in q_low for k in ("gia", "tien", "phi", "dien", "nuoc", "coc", "gui xe")):
+                ans = f"Căn {lid} tại {loc_str} có giá thuê {price}/tháng ({br}, {m2}). Chi tiết chi phí & điều khoản: {excerpt[:220]}"
+            elif any(k in q_low for k in ("thu cung", "meo", "cho", "pet")):
+                ans = f"Chính sách thú cưng của {lid} ({loc_str}): {excerpt[:230]}"
             else:
-                ans = f"Chi tiết {head_s}: {excerpt[:220]}" if head_s else f"Theo thông tin tin đăng: {excerpt[:220]}"
-            out_obj = {"sum": ans[:340], "draft": None}
+                ans = f"{lid} — {title} tại {loc_str} ({price}/tháng, {br}, {m2}): {excerpt[:220]}" if lid else f"Thông tin căn hộ: {excerpt[:240]}"
+            out_obj = {"sum": ans[:380], "draft": None}
         else:
             out_obj = self._mock_composer(user_text)
 

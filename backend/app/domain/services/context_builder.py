@@ -100,10 +100,12 @@ def build_detail_messages(
     sanitized_desc: str,
     user_question: str,
 ) -> tuple[list[dict[str, str]], int]:
-    """Controlled detail Q&A with quarantined <=300-char sanitized description."""
+    """Controlled detail Q&A with address_hint + quarantined <=420-char sanitized description."""
+    br_lbl = "Studio" if int(listing["bedrooms"]) == 0 else f"{listing['bedrooms']}PN"
+    addr = (listing.get("address_hint") or "").strip()
     user_content = "\n".join(
         [
-            f"Listing: {listing['id']}|{listing['title']}|{listing['area']}|{listing['price_vnd']/1_000_000:g}tr|{listing['bedrooms']}PN|{int(listing['size_m2'])}m2|pet={listing['pet_policy']}",
+            f"Listing: {listing['id']}|{listing['title']}|{listing['area']}|{addr}|{listing['price_vnd']/1_000_000:g}tr|{br_lbl}|{int(listing['size_m2'])}m2|pet={listing['pet_policy']}",
             f"Desc: {sanitized_desc}",
             f"Q: {user_question}",
         ]

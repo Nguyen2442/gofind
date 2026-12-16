@@ -31,12 +31,10 @@ interface Props {
 }
 
 const NAV_ITEMS: Array<{ id: TabId; label: string; shortLabel: string; icon: React.FC<{ size?: number }> }> = [
-  { id: "chat", label: "Trò chuyện", shortLabel: "Chat", icon: IconChat },
-  { id: "brief", label: "Bộ nhớ", shortLabel: "Bộ nhớ", icon: IconBookmark },
+  { id: "chat", label: "Tìm nhà", shortLabel: "Tìm nhà", icon: IconChat },
+  { id: "listings", label: "Khám phá", shortLabel: "Khám phá", icon: IconBuilding },
+  { id: "brief", label: "Nhu cầu", shortLabel: "Nhu cầu", icon: IconBookmark },
   { id: "history", label: "Lịch sử", shortLabel: "Lịch sử", icon: IconHistory },
-  { id: "plan", label: "Kế hoạch", shortLabel: "Kế hoạch", icon: IconLayers },
-  { id: "listings", label: "Tin đăng", shortLabel: "Tin", icon: IconBuilding },
-  { id: "settings", label: "Model", shortLabel: "Model", icon: IconKey },
 ];
 
 export const JudgeBar: React.FC<Props> = ({
@@ -233,46 +231,35 @@ export const JudgeBar: React.FC<Props> = ({
           <div className="header-actions">
             <button
               type="button"
-              className="status-chip hide-sm"
-              onClick={() => onSelectTab("plan")}
-              title="Xem chi tiết kế hoạch & lượng token"
+              className="btn ghost sm hide-xs"
+              onClick={handleNewSession}
+              title="Bắt đầu cuộc trò chuyện mới (vẫn nhớ nhu cầu tìm nhà của bạn)"
             >
-              <span className="mono">{health?.active_task_id || "T1"}</span>
-              <span className="chip-sep" />
-              <span className="mono">{health?.task_totals?.total_tokens ?? 0} tok</span>
+              <IconPlus size={14} />
+              <span>Trò chuyện mới</span>
             </button>
 
             <button
               type="button"
               className={`model-chip ${isLive ? "live" : "mock"}`}
               onClick={onOpenQuickConnect}
-              title="Kết nối nhanh API Key / Đổi Model"
+              title="Kết nối API Key hoặc đổi Model AI"
             >
               <span className={`live-dot ${isLive ? "live" : "mock"}`} />
               <span className="model-chip-text">
-                {isLive ? health?.llm?.model : "Kết nối Key"}
+                {isLive ? health?.llm?.model : "Nhập API Key"}
               </span>
             </button>
 
             <button
               type="button"
-              className="btn ghost sm hide-xs"
-              onClick={handleNewSession}
-              title="Mở phiên chat mới nhưng vẫn giữ bộ nhớ Search Brief"
-            >
-              <IconPlus size={14} />
-              <span>Phiên mới</span>
-            </button>
-
-            <button
-              type="button"
-              className={`btn sm ${drawerOpen ? "primary" : "subtle"}`}
+              className={`btn sm ${drawerOpen || tab === "plan" || tab === "settings" ? "primary" : "subtle"}`}
               onClick={() => {
                 setDrawerOpen((v) => !v);
                 setConfirmReset(false);
               }}
               aria-expanded={drawerOpen}
-              aria-label="Mở bảng công cụ đánh giá"
+              aria-label="Mở bảng công cụ kỹ thuật & đánh giá"
             >
               <IconSliders size={14} />
               <span className="hide-xs">Công cụ</span>
@@ -306,6 +293,34 @@ export const JudgeBar: React.FC<Props> = ({
             </div>
 
             <div className="drawer-body">
+              <section className="drawer-group">
+                <div className="drawer-group-title">Màn hình Kỹ thuật & Giám khảo</div>
+                <div className="drawer-btn-row">
+                  <button
+                    type="button"
+                    className={`btn sm ${tab === "plan" ? "primary" : ""}`}
+                    onClick={() => {
+                      onSelectTab("plan");
+                      setDrawerOpen(false);
+                    }}
+                  >
+                    <IconLayers size={14} />
+                    <span>Kế hoạch & Token ({health?.task_totals?.total_tokens ?? 0} tok)</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn sm ${tab === "settings" ? "primary" : ""}`}
+                    onClick={() => {
+                      onSelectTab("settings");
+                      setDrawerOpen(false);
+                    }}
+                  >
+                    <IconKey size={14} />
+                    <span>Cài đặt Model & BYOK</span>
+                  </button>
+                </div>
+              </section>
+
               <section className="drawer-group">
                 <div className="drawer-group-title">Phiên & Dữ liệu</div>
                 <div className="drawer-btn-row">
@@ -528,7 +543,7 @@ export const JudgeBar: React.FC<Props> = ({
                 <span>Nạp bổ sung (append)</span>
               </label>
               <button type="button" className="btn ghost sm" onClick={handleSeedSample} disabled={busy}>
-                Khôi phục 76 tin mẫu
+                Khôi phục 220 tin mẫu
               </button>
             </div>
 

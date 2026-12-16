@@ -4,7 +4,6 @@ import { BriefPanel } from "./components/BriefPanel";
 import { BriefSidebar } from "./components/BriefSidebar";
 import { ChatItem, ChatPanel } from "./components/ChatPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
-import { IconKey } from "./components/Icons";
 import { JudgeBar, TabId } from "./components/JudgeBar";
 import { ListingsPanel } from "./components/ListingsPanel";
 import { PlanPanel } from "./components/PlanPanel";
@@ -20,7 +19,6 @@ export const App: React.FC = () => {
   const [scenarioGuide, setScenarioGuide] = useState<ActiveScenarioGuide | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [quickConnectOpen, setQuickConnectOpen] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
   const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(null);
 
   const showToast = useCallback((msg: string, isError = false) => {
@@ -187,35 +185,6 @@ export const App: React.FC = () => {
         onToast={showToast}
       />
 
-      {health && health.llm.mode !== "live" && !bannerDismissed && tab === "chat" && (
-        <div className="mock-connect-strip">
-          <div className="mock-connect-inner">
-            <div className="mock-connect-text">
-              <IconKey size={14} />
-              <span>
-                Đang chạy chế độ <strong>Mock</strong> để xem luồng (0 chi phí). Dán API Key bất kỳ hoặc truyền qua biến môi trường để chạy model thật.
-              </span>
-            </div>
-            <div className="mock-connect-actions">
-              <button
-                type="button"
-                className="btn primary xs"
-                onClick={() => setQuickConnectOpen(true)}
-              >
-                Kết nối nhanh API Key
-              </button>
-              <button
-                type="button"
-                className="btn ghost xs"
-                onClick={() => setBannerDismissed(true)}
-              >
-                Ẩn
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       <main className={`workspace ${tab === "chat" ? "workspace-chat" : ""}`}>
         {tab === "chat" && (
           <div className="chat-split">
@@ -256,7 +225,13 @@ export const App: React.FC = () => {
           />
         )}
         {tab === "plan" && <PlanPanel refreshSignal={refreshSignal} onToast={showToast} />}
-        {tab === "listings" && <ListingsPanel refreshSignal={refreshSignal} onToast={showToast} />}
+        {tab === "listings" && (
+          <ListingsPanel
+            refreshSignal={refreshSignal}
+            onAskListing={handleAskListingInChat}
+            onToast={showToast}
+          />
+        )}
         {tab === "settings" && <SettingsPanel onUpdated={refreshHealth} onToast={showToast} />}
       </main>
 

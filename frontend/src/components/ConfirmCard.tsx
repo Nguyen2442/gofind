@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, formatSlotShort } from "../api";
 import { PendingActionCard } from "../types";
-import { IconCalendar, IconCheck, IconEdit, IconMail, IconShield } from "./Icons";
+import { IconCalendar, IconCheck, IconEdit, IconMail } from "./Icons";
 
 interface Props {
   card: PendingActionCard;
@@ -100,11 +100,10 @@ export const ConfirmCard: React.FC<Props> = ({
       <div className="confirm-head">
         <div className="confirm-title">
           {isBook ? <IconCalendar size={15} /> : <IconMail size={15} />}
-          <span>{isBook ? "Đặt lịch xem nhà" : "Gửi tin cho chủ nhà"}</span>
-          <span className="tier-tag mono">T2</span>
+          <span>{isBook ? "Đặt lịch xem nhà" : "Gửi tin nhắn cho chủ nhà"}</span>
         </div>
         <span className={`tag ${isDone ? "confirmed" : isCancelled ? "neutral" : "warn"}`}>
-          {isDone ? "Đã thực thi" : isCancelled ? "Đã huỷ" : "Chờ xác nhận"}
+          {isDone ? "Đã xác nhận" : isCancelled ? "Đã huỷ" : "Chờ bạn xác nhận"}
         </span>
       </div>
 
@@ -168,17 +167,10 @@ export const ConfirmCard: React.FC<Props> = ({
         )}
       </div>
 
-      <div className="confirm-proof mono">
-        <IconShield size={12} />
-        <span>
-          {card.action_id} · sha256:{card.params_hash.slice(0, 10)} · hết hạn {card.expires_at.slice(11, 16)}
-        </span>
-      </div>
-
-      {isDone && card.audit_id && (
+      {isDone && (
         <div className="confirm-done-note">
           <IconCheck size={14} />
-          <span>Đã ghi Audit Log: <span className="mono">{card.audit_id}</span></span>
+          <span>{isBook ? "Đã đặt lịch hẹn xem nhà thành công." : "Đã gửi tin nhắn tới chủ nhà."}</span>
         </div>
       )}
 
@@ -187,21 +179,21 @@ export const ConfirmCard: React.FC<Props> = ({
           {editing ? (
             <>
               <button type="button" className="btn primary sm" disabled={busy} onClick={handleSaveRevision}>
-                {busy ? "Đang lưu..." : "Lưu & cấp token mới"}
+                {busy ? "Đang lưu..." : "Lưu thay đổi"}
               </button>
               <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setEditing(false)}>
-                Thôi sửa
+                Đóng
               </button>
             </>
           ) : (
             <>
               <button type="button" className="btn primary sm" disabled={busy} onClick={handleConfirm}>
                 <IconCheck size={14} />
-                <span>{busy ? "Đang xác nhận..." : "Xác nhận thực thi"}</span>
+                <span>{busy ? "Đang xử lý..." : isBook ? "Xác nhận đặt lịch" : "Xác nhận gửi tin"}</span>
               </button>
               <button type="button" className="btn sm" disabled={busy} onClick={() => setEditing(true)}>
                 <IconEdit size={13} />
-                <span>Sửa</span>
+                <span>Chỉnh sửa</span>
               </button>
               <button type="button" className="btn ghost sm" disabled={busy} onClick={handleCancel}>
                 Huỷ

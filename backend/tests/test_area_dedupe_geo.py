@@ -37,9 +37,9 @@ def test_resolve_place_never_guesses(seeded_repo: ListingRepository):
 def test_dedupe_clusters_sample_data(seeded_repo: ListingRepository):
     all_active = seeded_repo.list_all(Viewer(role="renter"), only_active=True)
     canon = seeded_repo.list_all(Viewer(role="renter"), only_active=True, only_canonical=True)
-    # 74 active listings (L026 & L076 inactive); L019->L001, L020/L021->L002, L072->L027 -> 4 duplicates collapsed
-    assert len(all_active) == 74
-    assert len(canon) == 70
+    # 218 active listings (L026 & L076 inactive); L019->L001, L020/L021->L002, L072->L027 -> 4 duplicates collapsed
+    assert len(all_active) == 218
+    assert len(canon) == 214
 
     l001 = seeded_repo.get_by_id("L001", Viewer(role="renter"))
     assert l001["is_canonical"] is True
