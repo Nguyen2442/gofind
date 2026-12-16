@@ -45,7 +45,7 @@ export const BriefPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
     if (Array.isArray(val)) return val.join(", ");
     if (typeof val === "object" && val.name) return `${val.name} (${val.id})`;
     if (field === "size_min_m2") return `Từ ${val}m²`;
-    if (field === "bedrooms") return `${val} phòng ngủ`;
+    if (field === "bedrooms") return Number(val) === 0 ? "Studio" : `${val} phòng ngủ`;
     return String(val);
   };
 

@@ -495,7 +495,7 @@ export const JudgeBar: React.FC<Props> = ({
                 <span>Nạp bổ sung (append)</span>
               </label>
               <button type="button" className="btn ghost sm" onClick={handleSeedSample} disabled={busy}>
-                Khôi phục 26 tin mẫu
+                Khôi phục 76 tin mẫu
               </button>
             </div>
 

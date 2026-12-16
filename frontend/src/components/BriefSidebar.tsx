@@ -52,7 +52,7 @@ export const BriefSidebar: React.FC<Props> = ({
     if (field === "pets" && Array.isArray(val)) return val.map((p) => PET_LABELS[p] || p).join(", ");
     if (Array.isArray(val)) return val.join(", ");
     if (typeof val === "object" && val.name) return val.name;
-    if (field === "bedrooms") return `${val} phòng ngủ`;
+    if (field === "bedrooms") return Number(val) === 0 ? "Studio" : `${val} phòng ngủ`;
     if (field === "size_min_m2") return `Từ ${val}m²`;
     return String(val);
   };

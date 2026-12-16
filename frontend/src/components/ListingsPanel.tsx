@@ -141,7 +141,7 @@ export const ListingsPanel: React.FC<Props> = ({ refreshSignal, onToast }) => {
                   <td className="num">
                     <div className="mono cell-primary">{formatVnd(l.price_vnd)}</div>
                     <div className="cell-sub mono">
-                      {l.bedrooms}PN · {l.size_m2}m²
+                      {l.bedrooms === 0 ? "Studio" : `${l.bedrooms}PN`} · {l.size_m2}m²
                     </div>
                   </td>
                   <td>{PET_LABELS[l.pet_policy] || l.pet_policy}</td>

@@ -65,7 +65,7 @@ Xem thêm mẫu tại [.env.example](.env.example) (file `.env` cục bộ đã 
 
 ```bash
 make up            # Build & khởi chạy Docker (chờ healthcheck xanh)
-make test-docker   # Chạy toàn bộ 140 test tự động bên trong Linux container
+make test-docker   # Chạy toàn bộ 142 test tự động bên trong Linux container
 make eval          # Chạy CLI đánh giá tự động T1–T5 & in bảng token (scripts/eval_runner.py)
 make lint          # Kiểm tra TypeScript build + AST Clean Architecture + chống rò rỉ key
 make logs          # Xem log container (đã cài SecretRedactingFilter)
@@ -112,7 +112,7 @@ gofind/
 ├── scripts/eval_runner.py         # CLI evaluation & benchmark runner cho giám khảo
 ├── .github/workflows/ci.yml       # CI pipeline (140 pytest + TS/Vite build + Docker build)
 ├── Makefile & run.sh              # 1-command deploy & dev workflow
-└── data/sample_listings.json      # 26 tin mẫu (trùng, giá cũ, SĐT trong mô tả, 4 prompt injection)
+└── data/sample_listings.json      # 76 tin mẫu (13 quận, 14 mốc, tin trùng, giá cũ, SĐT, 6 injection)
 ```
 
 ---
@@ -120,7 +120,7 @@ gofind/
 ## 4. Công cụ Giám khảo trên UI
 
 - **Header tinh gọn:** Trạng thái Model (`Kết nối Key` / `LIVE`), bộ đếm token trực tiếp theo Task, nút **`Phiên mới`** (giữ bộ nhớ Search Brief), và nút **`Công cụ`** mở **Evaluation Studio Drawer** chứa đầy đủ:
-  - **Nạp JSON** (`replace` / `append` + khôi phục 26 tin mẫu)
+  - **Nạp JSON** (`replace` / `append` + khôi phục 76 tin mẫu)
   - **Vai trò xem** (`renter` / `guest` / `owner` + dropdown chọn `owner_id` kiểm tra che SĐT)
   - **Giờ Việt Nam** (giả lập thời gian + nút `16/12/2026` & `Về giờ thật`)
   - **Mã Task (`T1…`)** gắn vào mọi lần gọi LLM

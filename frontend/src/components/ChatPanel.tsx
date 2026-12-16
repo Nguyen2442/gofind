@@ -50,14 +50,19 @@ const SAMPLE_PROMPTS = [
     text: "Tìm cho mình căn thuê ở Bình Thạnh hoặc Phú Nhuận, tối đa 12 triệu, 2 phòng ngủ, nuôi mèo được. Chọn 3 căn tốt nhất, so sánh quãng đường tới quận 1, rồi đặt lịch xem căn tốt nhất vào thứ 7 này và soạn sẵn tin nhắn cho chủ nhà.",
   },
   {
-    tag: "FastPath · 0 tok",
-    title: "Có căn nào mới không?",
-    text: "Có căn nào mới không?",
+    tag: "Studio · Q1 / Q2",
+    title: "Tìm căn Studio ở Quận 1 hoặc Quận 2 dưới 10 triệu, cho nuôi mèo",
+    text: "Tìm căn studio ở Quận 1 hoặc Quận 2 dưới 10 triệu, cho nuôi mèo, so sánh khoảng cách tới Bitexco",
+  },
+  {
+    tag: "1PN · Q4 / Q10",
+    title: "Tìm 1PN ở Quận 4 hoặc Quận 10 dưới 9 triệu, nuôi thú cưng",
+    text: "Tìm căn 1PN ở Quận 4 hoặc Quận 10 tối đa 9 triệu, cho nuôi thú cưng, gần Chợ Bến Thành",
   },
   {
     tag: "FastPath · 0 tok",
-    title: "Chọn nhanh căn thứ 2 trong danh sách",
-    text: "Căn thứ 2 đi",
+    title: "Có căn nào mới không? (dùng bộ nhớ đã lưu)",
+    text: "Có căn nào mới không?",
   },
   {
     tag: "Mâu thuẫn Brief",
@@ -65,7 +70,7 @@ const SAMPLE_PROMPTS = [
     text: "Tầm 15 củ cũng được",
   },
   {
-    tag: "Mốc chưa có dữ liệu",
+    tag: "Mốc lạ · Không bịa",
     title: "Tìm 2PN Tân Bình tối đa 11 triệu, so sánh tới Đầm Sen",
     text: "Tìm căn 2PN ở Tân Bình tối đa 11 triệu, so sánh quãng đường tới Đầm Sen",
   },
@@ -252,7 +257,9 @@ export const ChatPanel: React.FC<Props> = ({
                             <IconMapPin size={13} />
                             {l.area}
                           </span>
-                          <span className="spec-chip mono">{l.bedrooms}PN</span>
+                          <span className="spec-chip mono">
+                            {l.bedrooms === 0 ? "Studio" : `${l.bedrooms}PN`}
+                          </span>
                           <span className="spec-chip mono">{l.size_m2}m²</span>
                           <span className="spec-chip">
                             {PET_POLICY_LABEL[l.pet_policy] || l.pet_policy}

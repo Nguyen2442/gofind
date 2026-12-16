@@ -57,7 +57,10 @@ def _parse_pets_span(raw: str) -> list[str]:
 
 
 def _parse_int_span(raw: str) -> int | None:
-    m = re.search(r"\d+", str(raw or ""))
+    low = norm_vi(str(raw or ""))
+    if "studio" in low:
+        return 0
+    m = re.search(r"\d+", low)
     return int(m.group(0)) if m else None
 
 
@@ -342,18 +345,62 @@ class TurnPipeline:
             intents = [x for x in intents if x != "negotiate"]
             if not intents:
                 intents = ["search"]
-        # Deterministic guard: an update to an already-confirmed criterion is ONLY explicit
-        # if the user's actual message contains an explicit replacement cue (never trust LLM alone!).
+        # Deterministic guard: an update to an already-confirmed criterion is explicit when:
+        # (a) user uses an explicit replacement cue ("đổi sang", "chuyển sang", "nâng lên"...), OR
+        # (b) user starts a full fresh multi-criteria search ("tìm/lọc/kiếm..." with >=2 core criteria).
+        # Single-criterion implicit mentions (e.g. "Tầm 15 củ cũng được") STILL raise BriefConflict!
         explicit_replace_cue = bool(
             re.search(
                 r"\b(doi sang|doi thanh|chuyen sang|sua thanh|thoi bo|cap nhat|nang len|tang len|giam xuong|chot lai)\b",
                 text_norm_for_guards,
             )
         )
-        updated_keys: set[str] = set(spans.keys()) if explicit_replace_cue else set()
+        core_span_keys = {"area", "bmax", "bmin", "br", "pet", "size"} & set(spans.keys())
+        is_fresh_multi_search = (
+            "search" in intents
+            and len(core_span_keys) >= 2
+            and bool(re.search(r"\b(tim|kiem|loc)\b", text_norm_for_guards))
+        )
+        updated_keys: set[str] = set(spans.keys()) if (explicit_replace_cue or is_fresh_multi_search) else set()
         negated_keys: set[str] = set(task_spec.get("n") or [])
         refs: list[str] = list(task_spec.get("r") or [])
         custom_note: str | None = task_spec.get("m")
+
+        # Handle lightweight conversational greetings / help without spamming search results
+        if intents == ["chat"] and not spans:
+            compact_cur = brief.compact()
+            if "cam on" in text_norm_for_guards or "thanks" in text_norm_for_guards or "thank" in text_norm_for_guards:
+                chat_reply = "Không có chi ạ! Khi nào cần lọc thêm căn mới, so sánh khoảng cách hoặc hẹn lịch xem nhà, bạn cứ nhắn mình nhé."
+            elif compact_cur != "empty":
+                chat_reply = (
+                    f"Chào bạn! Mình vẫn đang ghi nhớ bộ tiêu chí của bạn ({compact_cur}). "
+                    "Bạn muốn xem các tin mới đăng, đổi khu vực/ngân sách, hay so sánh thêm căn nào không?"
+                )
+            else:
+                sample_areas = self._repo.get_distinct_areas(only_active=True)[:6]
+                area_hint = f" ({', '.join(sample_areas)}...)" if sample_areas else ""
+                chat_reply = (
+                    "Chào bạn! Mình là GoFind — trợ lý tìm nhà thuê thông minh. "
+                    f"Bạn chỉ cần mô tả khu vực{area_hint}, ngân sách và loại phòng (Studio, 1PN, 2PN, 3PN), "
+                    "mình sẽ tự lọc, so sánh và chuẩn bị sẵn lịch xem giúp bạn."
+                )
+            resp = self._build_response(
+                session=session,
+                turn_no=turn_no,
+                task_id=task_id,
+                fastpath_used=False,
+                assistant_text=chat_reply,
+                listings=[],
+                compare_table=None,
+                question=None,
+                assumptions=[],
+                draft_preview=None,
+                pending_actions=[],
+                plan_id=session.current_plan_id,
+                turn_tokens=nlu_tokens,
+            )
+            self._finalize_turn(session, mem, turn_no, display_redacted, resp)
+            return resp
 
         # Handle detail Q&A on focused/referenced listing directly with quarantined <=300c description
         if intents == ["detail"] or ("detail" in intents and not any(k in intents for k in ("search", "book", "compare"))):
@@ -518,24 +565,26 @@ class TurnPipeline:
                     explicit_change="bmin" in updated_keys,
                 )
 
-        # Bedrooms
+        # Bedrooms (0 = Studio)
         if spans.get("br"):
             br_n = _parse_int_span(str(spans["br"]))
             if br_n is not None:
                 apply_patch(
                     brief, "bedrooms", br_n, source="user_msg",
-                    evidence=str(spans["br"]), turn_id=turn_id,
+                    evidence=str(spans["br"]), turn_id=turn_id, now_iso=now_iso,
                     explicit_change="br" in updated_keys, match="eq",
                 )
+                br_disp = "Studio" if br_n == 0 else f"{br_n} phòng ngủ"
+                br_short = "Studio" if br_n == 0 else f"{br_n} PN"
                 assumptions.append(
                     {
                         "id": "asm_bedrooms",
                         "field": "bedrooms",
-                        "text": f"Đang lọc đúng {br_n} phòng ngủ",
+                        "text": f"Đang lọc đúng {br_disp}",
                         "editable": True,
                         "edit_options": [
-                            {"label": f"Đúng {br_n} PN", "quick_reply": {"kind": "confirm_assumption", "field": "bedrooms_match", "value": "eq", "label": f"Đúng {br_n} PN"}},
-                            {"label": f"Từ {br_n} PN trở lên", "quick_reply": {"kind": "confirm_assumption", "field": "bedrooms_match", "value": "gte", "label": f"Từ {br_n} PN trở lên"}},
+                            {"label": f"Đúng {br_short}", "quick_reply": {"kind": "confirm_assumption", "field": "bedrooms_match", "value": "eq", "label": f"Đúng {br_short}"}},
+                            {"label": f"Từ {br_short} trở lên", "quick_reply": {"kind": "confirm_assumption", "field": "bedrooms_match", "value": "gte", "label": f"Từ {br_short} trở lên"}},
                         ],
                     }
                 )
@@ -557,7 +606,7 @@ class TurnPipeline:
             if sz:
                 apply_patch(
                     brief, "size_min_m2", sz, source="user_msg",
-                    evidence=str(spans["size"]), turn_id=turn_id,
+                    evidence=str(spans["size"]), turn_id=turn_id, now_iso=now_iso,
                     explicit_change="size" in updated_keys,
                 )
 

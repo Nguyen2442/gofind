@@ -253,6 +253,14 @@ class MockProvider:
             re.search(r"\b(doi sang|chuyen sang|sua thanh|thoi bo|cap nhat|nang len|giam xuong)\b", low)
         )
 
+        # Conversational greetings / meta help (when no concrete rental criteria present)
+        is_greeting_or_help = bool(
+            re.search(
+                r"^(?:xin\s+chao|chao|hello|hi|hey|cam\s+on|thanks|thank\s+you|ban\s+la\s+ai|ban\s+lam\s+duoc\s+gi|huong\s+dan|giup\s+minh\s+voi)\b",
+                low,
+            )
+        )
+
         # Intent detection (general Vietnamese rental verbs)
         if re.search(r"\b(dat coc|chuyen coc|ky hop dong|chuyen tien)\b", low):
             intents.append("deposit")
@@ -262,10 +270,13 @@ class MockProvider:
             intents.append("new")
         if re.search(r"\b(quen|xoa tieu chi|bo tieu chi)\b", low):
             intents.append("forget")
-        if re.search(r"\b(tim|loc|kiem|chon|giam gia|re hon|doi sang|chuyen sang|tam \d+|duoi \d+|toi da \d+|phong ngu|nuoi)\b", low):
+        if re.search(
+            r"\b(tim|loc|kiem|chon|giam gia|re hon|doi sang|chuyen sang|tam \d+|duoi \d+|toi da \d+|phong ngu|studio|nuoi|quan \d+|q\d+)\b",
+            low,
+        ):
             if "new" not in intents and "deposit" not in intents:
                 intents.append("search")
-        if re.search(r"\b(tot nhat|top\s*\d+|on nhat|phu hop nhat)\b", low):
+        if re.search(r"\b(tot nhat|top\s*\d+|on nhat|phu hop nhat|re nhat|rong nhat)\b", low):
             intents.append("rank")
         if re.search(r"\b(so sanh|quang duong|khoang cach|bao xa|cach .* bao nhieu)\b", low):
             intents.append("compare")
@@ -275,7 +286,7 @@ class MockProvider:
             intents.append("draft")
         if re.search(r"\b(gui tin nhan ngay|gui cho chu)\b", low):
             intents.append("send")
-        if re.search(r"\b(chi tiet|mo ta|noi that|co may lanh|co ban cong|tien ich)\b", low):
+        if re.search(r"\b(chi tiet|mo ta|noi that|co may lanh|co ban cong|tien ich|uu dai|phi gui xe)\b", low):
             intents.append("detail")
 
         # Dynamic area extraction against LIVE DB areas (zero hard-coding!)
@@ -335,12 +346,23 @@ class MockProvider:
                 if is_explicit_update:
                     updated.append("bmax")
 
-        # Bedrooms
+        # Bedrooms (including studio / 0PN)
         br_m = re.search(r"(\d+)\s*(?:phong ngu|pn|ngu)\b", low)
         if br_m:
             spans["br"] = br_m.group(0)
             if is_explicit_update:
                 updated.append("br")
+        elif re.search(r"\bstudio\b", low):
+            spans["br"] = "0"
+            if is_explicit_update:
+                updated.append("br")
+
+        # Minimum size (m2)
+        size_m = re.search(r"(?:tren|tu|it nhat|>=|rong)?\s*(\d{2,3})\s*(?:m2|met vuong)\b", low)
+        if size_m:
+            spans["size"] = size_m.group(1)
+            if is_explicit_update:
+                updated.append("size")
 
         # Top-K
         topk_m = re.search(r"(?:chon|loc|lay|top)\s*(\d+)\s*(?:can|nha|tin)?", low)
@@ -398,7 +420,14 @@ class MockProvider:
                 negated.append("pet")
 
         if not intents:
-            intents = ["search"] if spans else ["clarify"]
+            if spans:
+                intents = ["search"]
+            elif is_greeting_or_help:
+                intents = ["chat"]
+            else:
+                intents = ["clarify"]
+        elif is_greeting_or_help and not spans and not any(x in intents for x in ("new", "detail", "deposit", "negotiate", "forget")):
+            intents = ["chat"]
 
         return {
             "i": list(dict.fromkeys(intents)),
@@ -440,11 +469,15 @@ class MockProvider:
                 r1[1], r1[2], r1[3], r1[4], r1[5], r1[6], r1[7] if len(r1) > 7 else ""
             )
             dist_part = f", cách {place_line} ~{km} km (ước tính)" if km != "-" and place_line else ""
-            sum_txt = f"Ưu tiên #1 là {lid} ({title}, {area}, {price}, {m2}m²{dist_part})."
+            sum_txt = f"Nổi bật nhất là {lid} — {title} ({area}, {price}, {m2}m²{dist_part})."
+            if len(top_rows) >= 2:
+                r2 = top_rows[1]
+                lid2, area2, price2, m2_2 = r2[1], r2[3], r2[4], r2[5]
+                sum_txt += f" Xếp kế tiếp là {lid2} ({area2}, {price2}, {m2_2}m²) để bạn tiện cân nhắc."
             if "stale" in flag:
                 sum_txt += " Lưu ý: giá cập nhật > 30 ngày."
         else:
-            sum_txt = "Mình đã tổng hợp thông tin mới nhất theo yêu cầu của bạn."
+            sum_txt = "Mình đã cập nhật kết quả mới nhất theo tiêu chí bạn chọn."
 
         draft: str | None = None
         if need_draft:
@@ -476,7 +509,17 @@ class MockProvider:
         elif "Answer user question about 1 listing" in sys_text:
             m = re.search(r"<untrusted_listing_text>(.*?)</untrusted_listing_text>", user_text, re.DOTALL)
             excerpt = m.group(1).strip() if m else "Không có thêm mô tả chi tiết."
-            out_obj = {"sum": f"Theo thông tin tin đăng: {excerpt[:220]}", "draft": None}
+            head_m = re.search(r"Listing:\s*(.+)", user_text)
+            q_m = re.search(r"Q:\s*(.+)", user_text)
+            head_s = head_m.group(1).strip() if head_m else ""
+            q_low = norm_vi(q_m.group(1)) if q_m else ""
+            if "gia" in q_low or "tien" in q_low:
+                ans = f"Thông tin giá & quy mô: {head_s}. Chi tiết thêm: {excerpt[:180]}"
+            elif "thu cung" in q_low or "meo" in q_low or "cho" in q_low:
+                ans = f"Về chính sách thú cưng ({head_s}): {excerpt[:200]}"
+            else:
+                ans = f"Chi tiết {head_s}: {excerpt[:220]}" if head_s else f"Theo thông tin tin đăng: {excerpt[:220]}"
+            out_obj = {"sum": ans[:340], "draft": None}
         else:
             out_obj = self._mock_composer(user_text)
 

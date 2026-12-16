@@ -167,3 +167,36 @@ def test_export_evaluation_log_survives_custom_run_id_and_clock_jump(client: Tes
     by_tid = {t["task_id"]: t["totals"] for t in exp["tasks"]}
     assert "T_DAY1" in by_tid and by_tid["T_DAY1"]["calls"] >= 1
     assert "T_DAY45" in by_tid and by_tid["T_DAY45"]["calls"] >= 1
+
+
+def test_fresh_multi_criteria_search_updates_results_without_repeating_old_listings(client: TestClient):
+    """Switching to a brand-new multi-criteria search in the same chat returns the new district/type instead of repeating old results."""
+    r1 = client.post(
+        "/api/chat",
+        json={"text": "Tìm căn hộ 2PN ở Bình Thạnh dưới 12 triệu cho nuôi mèo"},
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    sid = d1["session_id"]
+    assert all(x["area"] == "Bình Thạnh" for x in d1["listings"])
+
+    # Switch to Studio in Quận 1 or Quận 2 under 10 triệu in the SAME session
+    r2 = client.post(
+        "/api/chat",
+        json={"session_id": sid, "text": "Tìm căn studio ở Quận 1 hoặc Quận 2 dưới 10 triệu"},
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert len(d2["listings"]) >= 2
+    assert all(x["area"] in ("Quận 1", "Quận 2") and x["bedrooms"] == 0 for x in d2["listings"])
+    assert set(x["id"] for x in d1["listings"]).isdisjoint(x["id"] for x in d2["listings"])
+    assert d1["assistant_text"] != d2["assistant_text"]
+
+
+def test_conversational_greeting_does_not_dump_repetitive_listings(client: TestClient):
+    r = client.post("/api/chat", json={"text": "Xin chào bạn, bạn làm được gì?"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["listings"] == []
+    assert "GoFind" in d["assistant_text"]
+

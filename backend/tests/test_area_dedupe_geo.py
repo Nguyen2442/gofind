@@ -37,9 +37,9 @@ def test_resolve_place_never_guesses(seeded_repo: ListingRepository):
 def test_dedupe_clusters_sample_data(seeded_repo: ListingRepository):
     all_active = seeded_repo.list_all(Viewer(role="renter"), only_active=True)
     canon = seeded_repo.list_all(Viewer(role="renter"), only_active=True, only_canonical=True)
-    # 25 active listings (L026 is inactive); L019 duplicates L001, L020 & L021 duplicate L002 -> 3 duplicates collapsed
-    assert len(all_active) == 25
-    assert len(canon) == 22
+    # 74 active listings (L026 & L076 inactive); L019->L001, L020/L021->L002, L072->L027 -> 4 duplicates collapsed
+    assert len(all_active) == 74
+    assert len(canon) == 70
 
     l001 = seeded_repo.get_by_id("L001", Viewer(role="renter"))
     assert l001["is_canonical"] is True
@@ -48,6 +48,10 @@ def test_dedupe_clusters_sample_data(seeded_repo: ListingRepository):
     l002 = seeded_repo.get_by_id("L002", Viewer(role="renter"))
     assert l002["is_canonical"] is True
     assert set(l002["duplicate_ids"]) == {"L020", "L021"}
+
+    l027 = seeded_repo.get_by_id("L027", Viewer(role="renter"))
+    assert l027["is_canonical"] is True
+    assert "L072" in l027["duplicate_ids"]
 
 
 def test_geo_distance_estimate():
