@@ -125,7 +125,9 @@ export const SettingsPanel: React.FC<Props> = ({ onUpdated, onToast }) => {
           </p>
         </div>
         <span className={`tag ${isLive ? "confirmed" : "warn"}`}>
-          {isLive ? `LIVE · ${status?.model}` : "MOCK MODE"}
+          {isLive
+            ? `LIVE · ${status?.model}${status?.credential_source === "env" ? " (ENV)" : ""}`
+            : "MOCK MODE"}
         </span>
       </header>
 
@@ -277,6 +279,25 @@ export const SettingsPanel: React.FC<Props> = ({ onUpdated, onToast }) => {
             )}
           </div>
         )}
+      </section>
+
+      <section className="panel-surface">
+        <div className="section-head">
+          <div>
+            <h2>Khởi chạy nhanh bằng biến môi trường (Code / Docker CLI)</h2>
+            <p className="section-sub">
+              Giám khảo có thể nạp trực tiếp API Key vào RAM container mà không cần nhập tay trên UI — hỗ trợ tự nhận diện nhà cung cấp.
+            </p>
+          </div>
+        </div>
+        <pre className="json-pre" style={{ marginTop: 0 }}>{`# OpenAI
+OPENAI_API_KEY=sk-... docker compose up
+
+# Google Gemini (OpenAI-compat)
+GEMINI_API_KEY=AIza... docker compose up
+
+# OpenRouter / Claude / DeepSeek / Groq / Custom
+GOFIND_LLM_API_KEY=<key> GOFIND_LLM_BASE_URL=<url> GOFIND_LLM_MODEL=<model> docker compose up`}</pre>
       </section>
     </div>
   );

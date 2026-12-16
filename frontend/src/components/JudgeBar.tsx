@@ -21,6 +21,7 @@ export type TabId = "chat" | "brief" | "plan" | "listings" | "settings";
 interface Props {
   tab: TabId;
   onSelectTab: (tab: TabId) => void;
+  onOpenQuickConnect: () => void;
   health: HealthState | null;
   onRefresh: () => Promise<void>;
   onNewSession: (newSessionId: string, notice: string) => void;
@@ -39,6 +40,7 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; shortLabel: string; icon: Rea
 export const JudgeBar: React.FC<Props> = ({
   tab,
   onSelectTab,
+  onOpenQuickConnect,
   health,
   onRefresh,
   onNewSession,
@@ -241,12 +243,12 @@ export const JudgeBar: React.FC<Props> = ({
             <button
               type="button"
               className={`model-chip ${isLive ? "live" : "mock"}`}
-              onClick={() => onSelectTab("settings")}
-              title="Cấu hình API Key / Model"
+              onClick={onOpenQuickConnect}
+              title="Kết nối nhanh API Key / Đổi Model"
             >
               <span className={`live-dot ${isLive ? "live" : "mock"}`} />
               <span className="model-chip-text">
-                {isLive ? health?.llm?.model : "Mock"}
+                {isLive ? health?.llm?.model : "Kết nối Key"}
               </span>
             </button>
 

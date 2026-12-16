@@ -12,6 +12,7 @@ export interface LLMStatus {
   key_masked: string | null;
   mode: "live" | "mock";
   provider_host: string;
+  credential_source?: "none" | "env" | "ui";
   presets?: ProviderPreset[];
 }
 
