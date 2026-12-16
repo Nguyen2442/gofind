@@ -1,0 +1,27 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gofind-ai-assistant:latest
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      - GOFIND_DB_PATH=/app/var/gofind.db
+      - GOFIND_DATA_PATH=/app/data/sample_listings.json
+      - GOFIND_STATIC_DIR=/app/static
+      - TZ=Asia/Ho_Chi_Minh
+    volumes:
+      - gofind_var:/app/var
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  gofind_var:
