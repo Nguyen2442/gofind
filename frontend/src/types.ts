@@ -175,3 +175,126 @@ export interface PlanView {
   }>;
   created_at: string;
 }
+
+export interface HistoryUserSummary {
+  user_id: string;
+  brief_compact: string;
+  brief_version: number;
+  confirmed_count: number;
+  inferred_count: number;
+  stale_count: number;
+  conflicts_count: number;
+  seen_count: number;
+  shortlist_count: number;
+  contacted_count: number;
+  sessions_count: number;
+  bookings_count: number;
+  outbox_count: number;
+  last_search_at: string | null;
+  updated_at: string | null;
+}
+
+export interface HistoryScenario {
+  id: string;
+  code: string;
+  title: string;
+  category: string;
+  target_user_id: string;
+  summary: string;
+  what_it_tests: string[];
+}
+
+export interface HistorySessionSummary {
+  session_id: string;
+  user_id: string;
+  turn_count: number;
+  stage: string;
+  focus_listing_id: string | null;
+  last_results: string[];
+  message_count: number;
+  first_user_text: string | null;
+  last_message_role: string | null;
+  last_message_text: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HistorySessionMessage {
+  id: string;
+  session_id: string;
+  turn: number;
+  role: "user" | "assistant" | "system";
+  text: string;
+  payload: Record<string, any>;
+  created_at: string;
+}
+
+export interface HistoryOverview {
+  user_id: string;
+  viewer: { role: "guest" | "renter" | "owner"; user_id: string | null };
+  field_labels: Record<string, string>;
+  memory: {
+    brief: any;
+    compact: string;
+    shortlist: string[];
+    seen_listing_ids: string[];
+    contacted_ids: string[];
+    last_search_at: string | null;
+    shortlist_listings: ListingDTO[];
+    seen_listings: ListingDTO[];
+    contacted_listings: ListingDTO[];
+  };
+  sessions: HistorySessionSummary[];
+  bookings: Array<{
+    id: string;
+    listing_id: string;
+    listing_title: string;
+    listing_area: string;
+    price_vnd: number | null;
+    slot: string;
+    renter_id: string;
+    action_id: string;
+    created_at: string;
+  }>;
+  outbox: Array<{
+    id: string;
+    listing_id: string;
+    listing_title: string;
+    owner_id: string;
+    owner_name: string;
+    renter_id: string;
+    message_text: string;
+    action_id: string;
+    sent_at: string;
+  }>;
+  brief_history: Array<{
+    field: string;
+    old: any;
+    new: any;
+    at: string;
+    by: string;
+    turn_id?: string | null;
+  }>;
+  stats: {
+    sessions_count: number;
+    total_turns: number;
+    seen_count: number;
+    shortlist_count: number;
+    contacted_count: number;
+    bookings_count: number;
+    outbox_count: number;
+    brief_version: number;
+    confirmed_count: number;
+    inferred_count: number;
+    stale_count: number;
+    conflicts_count: number;
+  };
+}
+
+export interface ActiveScenarioGuide {
+  code: string;
+  title: string;
+  userId: string;
+  note: string;
+  prompts: Array<{ label: string; text: string }>;
+}

@@ -7,6 +7,7 @@ import {
   IconBuilding,
   IconChat,
   IconDownload,
+  IconHistory,
   IconKey,
   IconLayers,
   IconPlus,
@@ -16,7 +17,7 @@ import {
   IconX,
 } from "./Icons";
 
-export type TabId = "chat" | "brief" | "plan" | "listings" | "settings";
+export type TabId = "chat" | "brief" | "history" | "plan" | "listings" | "settings";
 
 interface Props {
   tab: TabId;
@@ -32,8 +33,9 @@ interface Props {
 const NAV_ITEMS: Array<{ id: TabId; label: string; shortLabel: string; icon: React.FC<{ size?: number }> }> = [
   { id: "chat", label: "Trò chuyện", shortLabel: "Chat", icon: IconChat },
   { id: "brief", label: "Bộ nhớ", shortLabel: "Bộ nhớ", icon: IconBookmark },
+  { id: "history", label: "Lịch sử", shortLabel: "Lịch sử", icon: IconHistory },
   { id: "plan", label: "Kế hoạch", shortLabel: "Kế hoạch", icon: IconLayers },
-  { id: "listings", label: "Tin đăng", shortLabel: "Tin đăng", icon: IconBuilding },
+  { id: "listings", label: "Tin đăng", shortLabel: "Tin", icon: IconBuilding },
   { id: "settings", label: "Model", shortLabel: "Model", icon: IconKey },
 ];
 
@@ -353,6 +355,22 @@ export const JudgeBar: React.FC<Props> = ({
                     <option value="owner">owner (chủ nhà — hiện SĐT tin của mình)</option>
                   </select>
                 </div>
+                {role === "renter" && (
+                  <div className="form-field">
+                    <label htmlFor="studio-renter">Hồ sơ người thuê (test nhiều user)</label>
+                    <select
+                      id="studio-renter"
+                      value={health?.viewer.user_id || "R001"}
+                      onChange={(e) => handleRoleChange("renter", e.target.value)}
+                    >
+                      {["R001", "R002", "R003", "R004", "R005"].map((uid) => (
+                        <option key={uid} value={uid}>
+                          {uid}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 {role === "owner" && (
                   <div className="form-field">
                     <label htmlFor="studio-owner">Tài khoản chủ nhà</label>
@@ -393,7 +411,22 @@ export const JudgeBar: React.FC<Props> = ({
                     className="btn ghost sm"
                     onClick={() => handleClockApply("2026-12-16T14:00")}
                   >
-                    Đặt 16/12/2026 14:00 (mẫu)
+                    16/12/2026 14:00 (mẫu)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    onClick={async () => {
+                      try {
+                        const res = await api.shiftClock(31);
+                        await onRefresh();
+                        onToast(`Đã tua +31 ngày tới ${res.now_vn.slice(0, 16).replace("T", " ")} (bấm Phiên mới để test TTL).`);
+                      } catch (e: any) {
+                        onToast(e.message, true);
+                      }
+                    }}
+                  >
+                    +31 ngày (test TTL)
                   </button>
                   {health?.clock_overridden && (
                     <button type="button" className="btn ghost sm" onClick={() => handleClockApply(null)}>

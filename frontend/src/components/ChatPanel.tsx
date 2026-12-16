@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api, formatSlotShort, formatVnd } from "../api";
-import { ChatTurnResponse, PendingActionCard } from "../types";
+import { ActiveScenarioGuide, ChatTurnResponse, PendingActionCard } from "../types";
 import { ConfirmCard } from "./ConfirmCard";
 import {
   IconAlert,
@@ -9,10 +9,12 @@ import {
   IconClock,
   IconCompass,
   IconHelp,
+  IconHistory,
   IconMail,
   IconMapPin,
   IconSend,
   IconShield,
+  IconX,
 } from "./Icons";
 
 export interface ChatItem {
@@ -25,6 +27,9 @@ export interface ChatItem {
 interface Props {
   sessionId: string | null;
   items: ChatItem[];
+  scenarioGuide?: ActiveScenarioGuide | null;
+  onDismissScenarioGuide?: () => void;
+  onOpenHistory?: () => void;
   onAppendItems: (next: ChatItem[], newSessionId: string) => void;
   onUpdateActionCard: (
     oldId: string,
@@ -65,6 +70,16 @@ const SAMPLE_PROMPTS = [
     text: "Có căn nào mới không?",
   },
   {
+    tag: "Lịch sử · 0 tok",
+    title: "Bạn đang nhớ gì về tôi? (tra cứu Search Brief & hoạt động)",
+    text: "Bạn đang nhớ gì về tôi?",
+  },
+  {
+    tag: "Lịch sử · 0 tok",
+    title: "Tôi đã xem những căn nào rồi? (danh sách đã xem & shortlist)",
+    text: "Tôi đã xem những căn nào rồi?",
+  },
+  {
     tag: "Mâu thuẫn Brief",
     title: "Nới ngầm ngân sách lên tầm 15 củ",
     text: "Tầm 15 củ cũng được",
@@ -84,6 +99,9 @@ const SAMPLE_PROMPTS = [
 export const ChatPanel: React.FC<Props> = ({
   sessionId,
   items,
+  scenarioGuide,
+  onDismissScenarioGuide,
+  onOpenHistory,
   onAppendItems,
   onUpdateActionCard,
   onAfterTurn,
@@ -154,7 +172,16 @@ export const ChatPanel: React.FC<Props> = ({
             </p>
 
             <div className="starter-list">
-              <div className="starter-list-head">Bắt đầu nhanh hoặc thử kịch bản mẫu</div>
+              <div className="starter-list-head-row">
+                <div className="starter-list-head">Bắt đầu nhanh hoặc thử kịch bản mẫu</div>
+                {onOpenHistory && (
+                  <button type="button" className="link-btn" onClick={onOpenHistory}>
+                    <IconHistory size={12} />
+                    <span>6 kịch bản test lịch sử user</span>
+                    <IconArrowRight size={12} />
+                  </button>
+                )}
+              </div>
               {SAMPLE_PROMPTS.map((p, idx) => (
                 <button
                   key={p.tag + idx}
@@ -431,6 +458,41 @@ export const ChatPanel: React.FC<Props> = ({
       </div>
 
       <div className="composer-dock">
+        {scenarioGuide && (
+          <div className="scenario-guide-bar">
+            <div className="scenario-guide-top">
+              <div className="scenario-guide-title">
+                <span className="rank-pill mono is-top">{scenarioGuide.code}</span>
+                <strong>{scenarioGuide.title}</strong>
+                <span className="tag neutral mono">{scenarioGuide.userId}</span>
+              </div>
+              {onDismissScenarioGuide && (
+                <button
+                  type="button"
+                  className="icon-tiny"
+                  aria-label="Đóng thanh hướng dẫn kịch bản"
+                  onClick={onDismissScenarioGuide}
+                >
+                  <IconX size={13} />
+                </button>
+              )}
+            </div>
+            <div className="scenario-guide-chips">
+              {scenarioGuide.prompts.map((pr, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  className="btn xs"
+                  disabled={loading}
+                  onClick={() => sendMessage(pr.text)}
+                >
+                  {pr.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {items.length > 0 && showQuickMenu && (
           <div className="quick-drawer">
             <div className="quick-drawer-head">

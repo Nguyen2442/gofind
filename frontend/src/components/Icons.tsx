@@ -198,6 +198,27 @@ export const IconEdit: React.FC<IconProps> = ({ size = 14, className }) => (
   </svg>
 );
 
+export const IconHistory: React.FC<IconProps> = ({ size = 16, className }) => (
+  <svg {...base(size)} className={className}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
+
+export const IconUser: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg {...base(size)} className={className}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+  </svg>
+);
+
+export const IconPlay: React.FC<IconProps> = ({ size = 13, className }) => (
+  <svg {...base(size)} className={className}>
+    <polygon points="6,4 20,12 6,20" />
+  </svg>
+);
+
 export const IconBrandMark: React.FC<IconProps> = ({ size = 20, className }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
     <rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" strokeWidth="1.6" />

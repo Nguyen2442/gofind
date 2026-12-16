@@ -28,6 +28,45 @@ FORGET_RE = re.compile(
     r"\b(?:quen|xoa|bo)\s+(?:tieu chi\s+)?(?P<field>ngan sach|gia|tien|khu vuc|quan|phong ngu|pn|thu cung|meo|cho|pet|moc|dia diem|dien tich)\b"
 )
 
+RECALL_MEMORY_RE = re.compile(
+    r"\b(?:"
+    r"(?:dang\s+)?nho\s+gi(?:\s+ve\s+(?:toi|minh|em))?"
+    r"|(?:xem\s+lai\s+|xem\s+|hien\s+thi\s+)?(?:bo\s+nho|search\s+brief)"
+    r"|(?:nhu\s+cau|tieu\s+chi)(?:\s+(?:da\s+luu|hien\s+tai|tim\s+nha|cua\s+(?:toi|minh|em)))+"
+    r")\b"
+)
+
+RECALL_SHORTLIST_RE = re.compile(
+    r"\b(?:"
+    r"shortlist(?:\s+cua\s+(?:toi|minh|em))?"
+    r"|(?:danh\s+sach|cac\s+can|nhung\s+can|tin)\s+(?:da\s+luu|yeu\s+thich|shortlist)"
+    r")\b"
+)
+
+RECALL_SEEN_RE = re.compile(
+    r"\b(?:"
+    r"(?:da\s+xem)\s+(?:nhung\s+|cac\s+)?(?:can|nha|tin|phong)\s*(?:nao)?"
+    r"|(?:lich\s+su)\s+(?:xem\s+nha|tin\s+da\s+xem|tim\s+kiem|cua\s+(?:toi|minh|em))"
+    r"|(?:nhung\s+|cac\s+)(?:can|tin|nha)\s+da\s+xem"
+    r")\b"
+)
+
+RECALL_ACTIONS_RE = re.compile(
+    r"\b(?:"
+    r"lich\s+hen(?:\s+xem\s+nha)?(?:\s+cua\s+(?:toi|minh|em))?"
+    r"|lich\s+su\s+(?:dat\s+lich|lien\s+he|nhan\s+tin)"
+    r"|da\s+dat\s+lich(?:\s+(?:xem|can|nha|nao))*"
+    r"|da\s+nhan(?:\s+tin)?(?:\s+cho)?\s+chu\s+nha(?:\s+nao)?"
+    r"|tin\s+nhan\s+da\s+gui"
+    r")\b"
+)
+
+HISTORY_EXTRA_STOPWORDS = {
+    "cua", "ve", "la", "gi", "dang", "nhung", "cac", "lai",
+    "ai", "gofind", "he", "thong", "tro", "ly", "danh", "sach",
+    "xem", "hien", "thi", "cho", "biet", "ke", "ten", "thong", "tin",
+}
+
 FORGET_FIELD_MAP = {
     "ngan sach": "budget_max_vnd",
     "gia": "budget_max_vnd",
@@ -46,15 +85,18 @@ FORGET_FIELD_MAP = {
 }
 
 
-def has_residual_meaning(text_norm: str, matched_span: str) -> bool:
+def has_residual_meaning(
+    text_norm: str, matched_span: str, *, extra_stopwords: set[str] | None = None
+) -> bool:
     """
     Residual Guard: strips matched pattern, punctuation, and Vietnamese polite fillers.
     If any meaningful tokens remain (e.g. 'nhưng hỏi chủ phí gửi xe'), escalates to LLM NLU
     so FastPath NEVER drops user nuance!
     """
+    stopwords = POLITE_STOPWORDS | extra_stopwords if extra_stopwords else POLITE_STOPWORDS
     rem = text_norm.replace(matched_span, " ")
     rem = re.sub(r"[^a-z0-9\s]", " ", rem)
-    tokens = [t for t in rem.split() if t and t not in POLITE_STOPWORDS]
+    tokens = [t for t in rem.split() if t and t not in stopwords]
     return len(tokens) > 0
 
 
@@ -130,5 +172,24 @@ def try_fastpath(
                         "label": text_redacted,
                     },
                 }
+
+    # FP-7: Recall user's stored Search Brief / memory (0 tokens!)
+    rm = RECALL_MEMORY_RE.search(low)
+    if rm and not has_residual_meaning(low, rm.group(0), extra_stopwords=HISTORY_EXTRA_STOPWORDS):
+        return {"type": "recall_memory"}
+
+    # FP-8: Recall shortlisted or previously seen listings (0 tokens!)
+    rs = RECALL_SHORTLIST_RE.search(low)
+    if rs and not has_residual_meaning(low, rs.group(0), extra_stopwords=HISTORY_EXTRA_STOPWORDS):
+        return {"type": "recall_listings_history", "scope": "shortlist"}
+
+    rseen = RECALL_SEEN_RE.search(low)
+    if rseen and not has_residual_meaning(low, rseen.group(0), extra_stopwords=HISTORY_EXTRA_STOPWORDS):
+        return {"type": "recall_listings_history", "scope": "seen"}
+
+    # FP-9: Recall confirmed viewing bookings & sent owner messages (0 tokens!)
+    ra = RECALL_ACTIONS_RE.search(low)
+    if ra and not has_residual_meaning(low, ra.group(0), extra_stopwords=HISTORY_EXTRA_STOPWORDS):
+        return {"type": "recall_actions_history"}
 
     return None

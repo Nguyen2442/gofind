@@ -81,8 +81,35 @@ export const api = {
     }),
   setClock: (now_vn: string | null) =>
     request<any>("/api/admin/clock", { method: "PUT", body: JSON.stringify({ now_vn }) }),
+  shiftClock: (days: number, hours = 0) =>
+    request<any>("/api/admin/clock/shift", { method: "POST", body: JSON.stringify({ days, hours }) }),
   setTask: (task_id: string) =>
     request<any>("/api/admin/task", { method: "PUT", body: JSON.stringify({ task_id }) }),
+  getHistoryUsers: () => request<any>("/api/history/users"),
+  getHistoryOverview: (userId?: string) =>
+    request<any>(userId ? `/api/history/overview?user_id=${encodeURIComponent(userId)}` : "/api/history/overview"),
+  getHistorySession: (sessionId: string) =>
+    request<any>(`/api/history/sessions/${encodeURIComponent(sessionId)}`),
+  deleteHistorySession: (sessionId: string) =>
+    request<any>(`/api/history/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }),
+  toggleShortlist: (listingId: string, userId?: string) =>
+    request<any>(
+      userId
+        ? `/api/history/shortlist/${encodeURIComponent(listingId)}?user_id=${encodeURIComponent(userId)}`
+        : `/api/history/shortlist/${encodeURIComponent(listingId)}`,
+      { method: "POST" }
+    ),
+  clearSeenHistory: (userId?: string) =>
+    request<any>(
+      userId ? `/api/history/seen?user_id=${encodeURIComponent(userId)}` : "/api/history/seen",
+      { method: "DELETE" }
+    ),
+  getHistoryScenarios: () => request<any>("/api/history/scenarios"),
+  loadHistoryScenario: (scenarioId: string, switchViewer = true) =>
+    request<any>(`/api/history/scenarios/${encodeURIComponent(scenarioId)}/load`, {
+      method: "POST",
+      body: JSON.stringify({ switch_viewer: switchViewer }),
+    }),
 };
 
 export function formatVnd(n: number | null | undefined): string {

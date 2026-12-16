@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from app.domain.security.masking import scrub_phones_in_obj
 from app.interfaces.http.deps import get_viewer
 from app.infrastructure.persistence.listing_repo import Viewer
 from app.infrastructure.persistence.session_store import session_store
@@ -30,8 +31,13 @@ async def post_chat(req: ChatRequest, viewer: Viewer = Depends(get_viewer)) -> d
 
 
 @router.get("/sessions/{session_id}/messages")
-def get_session_messages(session_id: str) -> dict[str, Any]:
+def get_session_messages(
+    session_id: str, viewer: Viewer = Depends(get_viewer)
+) -> dict[str, Any]:
+    msgs = session_store.list_messages(session_id)
+    if viewer.role != "owner":
+        msgs = scrub_phones_in_obj(msgs)
     return {
         "session_id": session_id,
-        "messages": session_store.list_messages(session_id),
+        "messages": msgs,
     }

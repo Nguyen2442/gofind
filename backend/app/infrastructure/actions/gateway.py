@@ -508,6 +508,23 @@ class ActionGateway:
                     (now_iso, row["plan_id"], row["subtask_id"]),
                 )
 
+            # Record contacted listing_id in durable user_memory within same atomic transaction
+            renter_id = stored_params.get("renter_id") or row["user_id"]
+            lid_contacted = stored_params.get("listing_id")
+            if renter_id and lid_contacted:
+                um_row = conn.execute(
+                    "SELECT contacted_ids_json FROM user_memory WHERE user_id = ?",
+                    (renter_id,),
+                ).fetchone()
+                if um_row:
+                    c_ids = json.loads(um_row["contacted_ids_json"] or "[]")
+                    if lid_contacted not in c_ids:
+                        c_ids.append(lid_contacted)
+                        conn.execute(
+                            "UPDATE user_memory SET contacted_ids_json = ?, updated_at = ? WHERE user_id = ?",
+                            (json.dumps(c_ids, ensure_ascii=False), now_iso, renter_id),
+                        )
+
             return {
                 "status": "executed",
                 "action_id": action_id,
@@ -527,16 +544,32 @@ class ActionGateway:
                 raise ActionGatewayError(404, "ACTION_NOT_FOUND", "Không tìm thấy thẻ đang chờ.")
         return {"action_id": action_id, "status": "cancelled"}
 
-    def list_bookings_and_outbox(self) -> dict[str, list[dict[str, Any]]]:
+    def list_bookings_and_outbox(self, *, user_id: str | None = None) -> dict[str, list[dict[str, Any]]]:
         with self._db.read() as conn:
-            bookings = [
-                dict(r)
-                for r in conn.execute("SELECT * FROM bookings ORDER BY created_at DESC").fetchall()
-            ]
-            outbox = [
-                dict(r)
-                for r in conn.execute("SELECT * FROM outbox ORDER BY sent_at DESC").fetchall()
-            ]
+            if user_id:
+                bookings = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM bookings WHERE renter_id = ? ORDER BY created_at DESC",
+                        (user_id,),
+                    ).fetchall()
+                ]
+                outbox = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM outbox WHERE renter_id = ? ORDER BY sent_at DESC",
+                        (user_id,),
+                    ).fetchall()
+                ]
+            else:
+                bookings = [
+                    dict(r)
+                    for r in conn.execute("SELECT * FROM bookings ORDER BY created_at DESC").fetchall()
+                ]
+                outbox = [
+                    dict(r)
+                    for r in conn.execute("SELECT * FROM outbox ORDER BY sent_at DESC").fetchall()
+                ]
         return {"bookings": bookings, "outbox": outbox}
 
     def get_booked_slots_map(self) -> dict[str, set[str]]:

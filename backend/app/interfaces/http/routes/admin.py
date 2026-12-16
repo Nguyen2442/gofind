@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -29,6 +30,11 @@ class RoleRequest(BaseModel):
 
 class ClockRequest(BaseModel):
     now_vn: str | None = None
+
+
+class ClockShiftRequest(BaseModel):
+    days: int = 0
+    hours: int = 0
 
 
 class TaskRequest(BaseModel):
@@ -177,6 +183,21 @@ def admin_set_clock(body: ClockRequest) -> dict[str, Any]:
     return {
         "now_vn": clock.now_iso(),
         "clock_overridden": clock.is_overridden(),
+    }
+
+
+@router.post("/admin/clock/shift")
+def admin_shift_clock(body: ClockShiftRequest) -> dict[str, Any]:
+    """Convenience time-travel helper (e.g. +31 days) for testing Brief TTL staleness & stale listing prices."""
+    target = clock.now() + timedelta(days=body.days, hours=body.hours)
+    iso = target.isoformat(timespec="seconds")
+    clock.set_override(iso)
+    db.set_state("clock_override", iso)
+    return {
+        "now_vn": clock.now_iso(),
+        "clock_overridden": clock.is_overridden(),
+        "shifted_days": body.days,
+        "shifted_hours": body.hours,
     }
 
 

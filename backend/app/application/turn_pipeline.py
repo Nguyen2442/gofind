@@ -1184,6 +1184,29 @@ class TurnPipeline:
         # 1. "Có căn nào mới không?" (uses persisted Brief + seen_listing_ids + last_search_at, 0 tokens!)
         if fp_type == "search_new":
             has_any_brief = brief.compact() != "empty"
+            stale_fields = [
+                f for f, c in brief.criteria.items() if c.status == "stale" and c.value is not None
+            ]
+            fp_assumptions: list[dict[str, Any]] = []
+            if stale_fields:
+                stale_labels = ", ".join(FIELD_LABELS_VI.get(f, f) for f in stale_fields)
+                fp_assumptions.append(
+                    {
+                        "id": "asm_stale_brief",
+                        "field": stale_fields[0],
+                        "text": f"Các tiêu chí đã lưu quá hạn ({stale_labels}) đang tạm dùng lại — bạn có thể chốt lại hoặc sửa.",
+                        "editable": True,
+                        "edit_options": [
+                            {
+                                "label": "Giữ & chốt lại bộ nhớ cũ",
+                                "quick_reply": {
+                                    "kind": "confirm_all_stale",
+                                    "label": "Giữ & chốt lại bộ nhớ cũ",
+                                },
+                            }
+                        ],
+                    }
+                )
             sr = search_listings(
                 brief,
                 viewer,
@@ -1210,16 +1233,17 @@ class TurnPipeline:
                     if x["id"] not in mem.seen_listing_ids:
                         mem.seen_listing_ids.append(x["id"])
                 mem.last_search_at = clock.now_iso()
+                stale_note = " (một số tiêu chí đã quá hạn >30 ngày, xem giả định bên dưới)" if stale_fields else ""
                 txt = (
-                    f"Có {len(top)} căn mới khớp tiêu chí đã lưu của bạn ({brief.compact()})."
+                    f"Có {len(top)} căn mới chưa xem khớp tiêu chí đã lưu của bạn ({brief.compact()}){stale_note}."
                     if has_any_brief
-                    else f"Có {len(top)} tin đăng mới trong hệ thống."
+                    else f"Có {len(top)} tin đăng mới chưa xem trong hệ thống."
                 )
                 question = None
             else:
                 since_str = mem.last_search_at[:16].replace("T", " ") if mem.last_search_at else "lần tìm gần nhất"
                 txt = (
-                    f"Chưa có căn mới nào kể từ {since_str} khớp tiêu chí đã lưu ({brief.compact()})."
+                    f"Chưa có căn mới nào chưa xem kể từ {since_str} khớp tiêu chí đã lưu ({brief.compact()})."
                     if has_any_brief
                     else "Chưa có căn mới nào chưa xem."
                 )
@@ -1237,6 +1261,156 @@ class TurnPipeline:
             return self._build_response(
                 session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
                 assistant_text=txt, listings=top, compare_table=None, question=question,
+                assumptions=fp_assumptions, draft_preview=None, pending_actions=[],
+                plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+            )
+
+        # 1b. Recall stored Search Brief / User Memory (0 tokens!)
+        if fp_type == "recall_memory":
+            status_vi = {"confirmed": "đã chốt", "inferred": "suy luận", "stale": "quá hạn"}
+            lines: list[str] = []
+            stale_fields: list[str] = []
+            for f, c in brief.criteria.items():
+                if c.status == "missing" or c.value is None:
+                    continue
+                lbl = FIELD_LABELS_VI.get(f, f)
+                if f in ("budget_max_vnd", "budget_min_vnd"):
+                    v_str = format_vnd_vi(c.value)
+                elif f == "bedrooms":
+                    v_str = "Studio" if int(c.value) == 0 else f"{c.value}PN"
+                elif f == "size_min_m2":
+                    v_str = f"từ {c.value}m²"
+                elif isinstance(c.value, list):
+                    v_str = ", ".join(str(x) for x in c.value)
+                elif isinstance(c.value, dict) and c.value.get("name"):
+                    v_str = str(c.value["name"])
+                else:
+                    v_str = str(c.value)
+                lines.append(f"{lbl}: {v_str} ({status_vi.get(c.status, c.status)})")
+                if c.status == "stale":
+                    stale_fields.append(f)
+
+            act = self._gateway.list_bookings_and_outbox(user_id=user_id)
+            if not lines:
+                txt = (
+                    f"Hiện bộ nhớ của tài khoản {user_id} đang trống (chưa lưu tiêu chí tìm nhà nào). "
+                    f"Lịch sử hoạt động: {len(mem.seen_listing_ids)} tin đã xem, {len(mem.shortlist)} shortlist, "
+                    f"{len(act['bookings'])} lịch hẹn."
+                )
+                question = None
+            else:
+                conflict_note = ""
+                if brief.conflicts:
+                    c0 = brief.conflicts[0]
+                    conflict_note = (
+                        f" Đang có {len(brief.conflicts)} mâu thuẫn chờ chốt "
+                        f"({FIELD_LABELS_VI.get(c0.field, c0.field)}: {format_vnd_vi(c0.confirmed_value)} vs {format_vnd_vi(c0.candidate_value)})."
+                    )
+                txt = (
+                    f"Hồ sơ {user_id} (Search Brief v{brief.version}) đang lưu: {'; '.join(lines)}. "
+                    f"Hoạt động: {len(mem.seen_listing_ids)} tin đã xem, {len(mem.shortlist)} shortlist, "
+                    f"{len(act['bookings'])} lịch xem nhà, {len(act['outbox'])} tin nhắn đã gửi.{conflict_note}"
+                )
+                question = None
+                if brief.conflicts:
+                    q_cands = detect_ambiguities(
+                        brief=brief,
+                        intents=["search"],
+                        all_active_listings=[],
+                        matched_candidates=[],
+                    )
+                    q = select_single_question(q_cands)
+                    question = q.model_dump() if q else None
+                    session.pending_question = question
+                elif stale_fields:
+                    question = {
+                        "text": "Một số tiêu chí đã lưu quá 30 ngày (quá hạn). Bạn muốn chốt lại để tiếp tục tìm không?",
+                        "ambiguity_type": "vague_value",
+                        "field": stale_fields[0],
+                        "options": [
+                            {
+                                "label": "Giữ & chốt lại tất cả",
+                                "quick_reply": {"kind": "confirm_all_stale", "label": "Giữ & chốt lại tất cả"},
+                            },
+                            {
+                                "label": "Tìm tin mới theo bộ nhớ",
+                                "quick_reply": {"kind": "search_new", "label": "Tìm tin mới theo bộ nhớ"},
+                            },
+                        ],
+                    }
+                    session.pending_question = question
+            return self._build_response(
+                session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                assistant_text=txt, listings=[], compare_table=None, question=question,
+                assumptions=[], draft_preview=None, pending_actions=[],
+                plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+            )
+
+        # 1c. Recall seen or shortlisted listings (0 tokens, viewer-masked!)
+        if fp_type == "recall_listings_history":
+            scope = fp.get("scope", "seen")
+            ids = list(mem.shortlist if scope == "shortlist" else mem.seen_listing_ids)
+            hydrated = [self._repo.get_by_id(lid, viewer) for lid in ids]
+            items = [x for x in hydrated if x is not None]
+            if items:
+                session.last_results = [x["id"] for x in items[:6]]
+                session.focus_listing_id = items[0]["id"]
+            if scope == "shortlist":
+                txt = (
+                    f"Shortlist của {user_id} hiện có {len(items)} căn: {', '.join(x['id'] for x in items)}. "
+                    "Bạn có thể gõ 'Căn thứ 1 đi' hoặc hỏi chi tiết từng căn."
+                    if items
+                    else f"Tài khoản {user_id} chưa có căn nào trong shortlist."
+                )
+            else:
+                txt = (
+                    f"Tài khoản {user_id} đã xem {len(items)} tin ({', '.join(x['id'] for x in items[:8])}"
+                    f"{'...' if len(items) > 8 else ''}). "
+                    f"Trong đó có {len(mem.shortlist)} căn trong shortlist và {len(mem.contacted_ids)} căn đã liên hệ."
+                    if items
+                    else f"Tài khoản {user_id} chưa có lịch sử xem tin nào."
+                )
+            return self._build_response(
+                session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                assistant_text=txt, listings=items[:6], compare_table=None, question=None,
+                assumptions=[], draft_preview=None, pending_actions=[],
+                plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+            )
+
+        # 1d. Recall confirmed bookings & sent owner messages (0 tokens, viewer-masked!)
+        if fp_type == "recall_actions_history":
+            act = self._gateway.list_bookings_and_outbox(user_id=user_id)
+            bookings = act["bookings"]
+            outbox = act["outbox"]
+            ref_ids: list[str] = []
+            parts: list[str] = []
+            if bookings:
+                b_items = [
+                    f"{b['listing_id']} lúc {format_slot_vi(b['slot'])} ({b['id']})"
+                    for b in bookings[:5]
+                ]
+                parts.append(f"{len(bookings)} lịch xem nhà đã chốt: " + "; ".join(b_items))
+                for b in bookings[:5]:
+                    if b["listing_id"] not in ref_ids:
+                        ref_ids.append(b["listing_id"])
+            if outbox:
+                o_items = [f"{o['listing_id']} ({o['id']})" for o in outbox[:5]]
+                parts.append(f"{len(outbox)} tin nhắn đã gửi chủ nhà: " + ", ".join(o_items))
+                for o in outbox[:5]:
+                    if o["listing_id"] not in ref_ids:
+                        ref_ids.append(o["listing_id"])
+            items = [x for x in (self._repo.get_by_id(lid, viewer) for lid in ref_ids) if x is not None]
+            if items:
+                session.last_results = [x["id"] for x in items]
+                session.focus_listing_id = items[0]["id"]
+            txt = (
+                f"Lịch sử giao dịch của {user_id}: " + ". ".join(parts) + "."
+                if parts
+                else f"Tài khoản {user_id} chưa có lịch xem nhà hoặc tin nhắn nào đã xác nhận gửi chủ nhà."
+            )
+            return self._build_response(
+                session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                assistant_text=txt, listings=items, compare_table=None, question=None,
                 assumptions=[], draft_preview=None, pending_actions=[],
                 plan_id=session.current_plan_id, turn_tokens=zero_tokens,
             )
@@ -1302,6 +1476,38 @@ class TurnPipeline:
         # 4. Structured Quick Reply (0 tokens!)
         qr = fp["payload"]
         kind = qr.get("kind")
+
+        if kind == "search_new":
+            return await self._execute_fastpath(
+                fp={"type": "search_new"},
+                mem=mem,
+                session=session,
+                viewer=viewer,
+                user_id=user_id,
+                task_id=task_id,
+                turn_no=turn_no,
+                turn_id=turn_id,
+                redacted_pii=redacted_pii,
+            )
+
+        if kind == "confirm_all_stale":
+            promoted: list[str] = []
+            for f, c in brief.criteria.items():
+                if c.status == "stale" and c.value is not None:
+                    if confirm_criterion(brief, f, by="quick_reply", now_iso=now_iso):
+                        promoted.append(FIELD_LABELS_VI.get(f, f))
+            session.pending_question = None
+            txt = (
+                f"Đã xác nhận và làm mới {len(promoted)} tiêu chí quá hạn ({', '.join(promoted)}) về trạng thái đã chốt (0 token)."
+                if promoted
+                else "Không còn tiêu chí nào ở trạng thái quá hạn."
+            )
+            return self._build_response(
+                session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                assistant_text=txt, listings=[], compare_table=None, question=None,
+                assumptions=[], draft_preview=None, pending_actions=[],
+                plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+            )
 
         if kind == "select_slot":
             slot = qr["value"]

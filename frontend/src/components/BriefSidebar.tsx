@@ -7,6 +7,7 @@ interface Props {
   health: HealthState | null;
   refreshSignal: number;
   onOpenFullBrief: () => void;
+  onOpenHistory: () => void;
   onOpenPlan: () => void;
   onToast: (msg: string, isError?: boolean) => void;
 }
@@ -27,6 +28,7 @@ export const BriefSidebar: React.FC<Props> = ({
   health,
   refreshSignal,
   onOpenFullBrief,
+  onOpenHistory,
   onOpenPlan,
   onToast,
 }) => {
@@ -178,6 +180,11 @@ export const BriefSidebar: React.FC<Props> = ({
             </div>
           </div>
         )}
+
+        <button type="button" className="rail-history-link" onClick={onOpenHistory}>
+          <span>Mở Lịch sử & 6 kịch bản test user</span>
+          <IconArrowRight size={12} />
+        </button>
       </div>
 
       <div className="rail-section">
