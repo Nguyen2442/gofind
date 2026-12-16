@@ -26,25 +26,28 @@ def build_nlu_messages(
 ) -> tuple[list[dict[str, str]], int]:
     """
     Build ultra-lean NLU messages:
-    - Static English system prompt (~115 tokens)
-    - Compact brief (omits missing fields; 'empty' = 1 token!)
+    - Static English system prompt (~110 tokens)
+    - Compact brief (omitted completely when empty!)
     - Zero history by default; conditional micro-window (<=2 pairs, 120c) ONLY when anaphora or pending_question exists.
     """
-    lines = [f"Brief: {brief.compact()}"]
-    pq_field = session.pending_question.get("field") if session.pending_question else "none"
-    if pq_field != "none":
-        lines.append(f"PendingQ: {pq_field}")
+    lines: list[str] = []
+    compact_b = brief.compact()
+    if compact_b != "empty":
+        lines.append(f"Brief:{compact_b}")
+    pq_field = session.pending_question.get("field") if session.pending_question else None
+    if pq_field:
+        lines.append(f"PendingQ:{pq_field}")
 
     context_items = 1
-    need_history = (pq_field != "none") or bool(ANAPHORA_RE.search(norm_vi(text_redacted)))
+    need_history = bool(pq_field) or bool(ANAPHORA_RE.search(norm_vi(text_redacted)))
     if need_history and session.recent_turns:
         hist_parts = [
-            f"{t['role'][0].upper()}:{t['text'][:120]}" for t in session.recent_turns[-4:]
+            f"{t['role'][0].upper()}:{t['text'][:100]}" for t in session.recent_turns[-4:]
         ]
-        lines.append("Hist: " + " | ".join(hist_parts))
+        lines.append("Hist:" + "|".join(hist_parts))
         context_items += len(hist_parts)
 
-    lines.append(f"Msg: {text_redacted}")
+    lines.append(f"Msg:{text_redacted}")
     messages = [
         {"role": "system", "content": NLU_SYSTEM_PROMPT},
         {"role": "user", "content": "\n".join(lines)},
@@ -63,36 +66,30 @@ def build_composer_messages(
     caveats: list[str],
 ) -> tuple[list[dict[str, str]], int]:
     """
-    Build ultra-lean Composer messages using pipe-delimited rows (~28 tokens/listing).
-    NEVER includes raw listing descriptions or phone numbers.
+    Build ultra-lean Composer messages (~145 input tokens total).
+    Omits redundant Pick1Why prose, omits static caveats (appended by Python code at 0 tokens),
+    and NEVER includes raw listing descriptions or phone numbers.
     """
-    table_str = format_listings_pipe_table(top_listings[:3])
-    place_line = "none"
-    if compare_table:
-        if compare_table.get("place_name"):
-            place_line = f"{compare_table['place_name']} (est)"
-        elif compare_table.get("unresolved_place"):
-            place_line = f"Chưa có dữ liệu địa điểm '{compare_table['unresolved_place']}'"
+    lines: list[str] = []
+    if compare_table and compare_table.get("place_name"):
+        lines.append(f"To:{compare_table['place_name']}")
+    lines.append(format_listings_pipe_table(top_listings[:3]))
 
-    pick1_why = ", ".join(top_listings[0].get("rank_reasons", [])) if top_listings else "none"
-    cav_str = "; ".join(caveats[:3]) if caveats else "none"
+    meta = [f"Draft:{1 if need_draft else 0}"]
+    if need_draft:
+        meta.append(f"Owner:{owner_name}")
+    pets = brief.get_value("pets")
+    if pets:
+        pet_vi = {"cat": "mèo", "dog": "chó"}
+        meta.append(f"Pet:{','.join(pet_vi.get(p, p) for p in pets)}")
+    lines.append("|".join(meta))
 
-    user_content = "\n".join(
-        [
-            f"Brief: {brief.compact()}",
-            f"Place: {place_line}",
-            "Top:",
-            table_str,
-            f"Pick1Why: {pick1_why}",
-            f"Owner: {owner_name}",
-            f"NeedDraft: {'yes' if need_draft else 'no'}",
-            f"Note: {custom_note or 'none'}",
-            f"Caveats: {cav_str}",
-        ]
-    )
+    if custom_note:
+        lines.append(f"Note:{custom_note}")
+
     messages = [
         {"role": "system", "content": COMPOSER_SYSTEM_PROMPT},
-        {"role": "user", "content": user_content},
+        {"role": "user", "content": "\n".join(lines)},
     ]
     return messages, len(top_listings[:3])
 

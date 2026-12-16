@@ -148,8 +148,8 @@ def compile_plan(
             },
             depends_on=[],
             done_when="len(output.i) >= 1",
-            in_tok=350 if nlu_already_done else 0,
-            out_tok=180 if nlu_already_done else 0,
+            in_tok=240 if nlu_already_done else 0,
+            out_tok=120 if nlu_already_done else 0,
             calls=1 if nlu_already_done else 0,
             max_ms=8000 if nlu_already_done else 50,
             max_retries=1 if nlu_already_done else 0,
@@ -285,20 +285,21 @@ def compile_plan(
             )
         )
 
-        # S8: Selective Composer (LLM only when draft or explicit compare prose needed; code template otherwise!)
-        use_llm_composer = wants_draft or wants_compare_explicit
+        # S8: Selective Composer (invoke LLM ONLY when a natural landlord message draft is needed;
+        # pure search/compare uses crisp 0-token deterministic summary alongside full UI cards & table!)
+        use_llm_composer = wants_draft
         composer_deps = sorted(set(parallel_branches + ["S7"] + ([last_listing_step] if last_listing_step != "S2" else [])))
         subtasks.append(
             _subtask(
                 sid="S8",
                 goal=(
-                    "Soạn tóm tắt ngắn 1-2 câu và nháp tin nhắn cho chủ nhà giữ nguyên placeholder {title},{slot}"
+                    "Soạn tóm tắt 1 câu về lựa chọn #1 và nháp tin nhắn cho chủ nhà giữ nguyên placeholder {title},{slot}"
                     if use_llm_composer
-                    else "Tạo câu tóm tắt ngắn bằng template code (0 token)"
+                    else "Tạo câu tóm tắt xác định kèm lưu ý bằng template code (0 token)"
                 ),
                 agent="llm:composer" if use_llm_composer else "code:template_composer",
                 allowed_tools=[],
-                inputs=["S5.output.rows (pipe-delimited, không mô tả, không SĐT)", "brief.compact", "S7.output.assumptions", "S1.output.m"],
+                inputs=["S5.output.rows (pipe-delimited, không mô tả, không SĐT)", "contact.display_name", "S1.output.m"],
                 output_schema={
                     "type": "object",
                     "required": ["sum", "draft"],
@@ -310,10 +311,10 @@ def compile_plan(
                 depends_on=composer_deps,
                 done_when=(
                     "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum)"
-                    + (" and output.draft != None and '{slot}' in output.draft and '{title}' in output.draft and not contains_phone(output.draft) and not contains_url(output.draft) and word_count(output.draft) <= 120" if wants_draft else "")
+                    + (" and (not output.has_target or (output.draft != None and '{slot}' in output.draft and not contains_phone(output.draft) and not contains_url(output.draft) and word_count(output.draft) <= 120))" if wants_draft else "")
                 ),
-                in_tok=450 if use_llm_composer else 0,
-                out_tok=(260 if wants_draft else 130) if use_llm_composer else 0,
+                in_tok=280 if use_llm_composer else 0,
+                out_tok=180 if use_llm_composer else 0,
                 calls=1 if use_llm_composer else 0,
                 max_ms=10000 if use_llm_composer else 50,
                 risk_tier="T1",

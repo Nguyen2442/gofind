@@ -132,6 +132,16 @@ class OpenAICompatProvider:
         async with httpx.AsyncClient(timeout=timeout_sec, follow_redirects=False) as client:
             resp = await client.post(endpoint, headers=self._headers(api_key), json=payload)
 
+            # Polite exponential backoff retry for transient 429/503 spikes (0 tokens consumed by failed HTTP)
+            if resp.status_code in (429, 503):
+                import asyncio
+
+                for wait_sec in (1.5, 3.0, 4.5):
+                    await asyncio.sleep(wait_sec)
+                    resp = await client.post(endpoint, headers=self._headers(api_key), json=payload)
+                    if resp.status_code not in (429, 503):
+                        break
+
             if 300 <= resp.status_code < 400:
                 raise RuntimeError(
                     "Provider trả về redirect (3xx). Đã chặn để không gửi API Key sang địa chỉ khác."
@@ -400,57 +410,49 @@ class MockProvider:
         }
 
     def _mock_composer(self, user_prompt: str) -> dict[str, Any]:
-        # Parse pipe rows directly from prompt (zero hard-coding!)
+        # Parse ultra-compact pipe rows directly from prompt (zero hard-coding!)
         lines = user_prompt.splitlines()
         owner_name = "anh/chị"
         need_draft = False
         place_line = ""
         note_val: str | None = None
-        caveats_val = ""
         top_rows: list[list[str]] = []
 
         for ln in lines:
-            if ln.startswith("Owner:"):
-                owner_name = ln.split(":", 1)[1].strip() or "anh/chị"
-            elif ln.startswith("NeedDraft:"):
-                need_draft = "yes" in ln.lower()
-            elif ln.startswith("Place:"):
+            if ln.startswith("To:"):
                 place_line = ln.split(":", 1)[1].strip()
             elif ln.startswith("Note:"):
                 nv = ln.split(":", 1)[1].strip()
                 note_val = None if nv.lower() in ("none", "null", "") else nv
-            elif ln.startswith("Caveats:"):
-                cv = ln.split(":", 1)[1].strip()
-                caveats_val = "" if cv.lower() in ("none", "null", "") else cv
+            elif ln.startswith("Draft:"):
+                for part in ln.split("|"):
+                    if part.startswith("Draft:"):
+                        need_draft = part.split(":", 1)[1].strip() in ("1", "yes", "true")
+                    elif part.startswith("Owner:"):
+                        owner_name = part.split(":", 1)[1].strip() or "anh/chị"
             elif re.match(r"^\d+\|", ln):
                 top_rows.append(ln.split("|"))
 
         if top_rows:
             r1 = top_rows[0]
-            # #|id|title|area|price|m2|pet|km|flag
-            lid, title, area, price, m2, pet, km, flag = (
-                r1[1], r1[2], r1[3], r1[4], r1[5], r1[6], r1[7], r1[8]
+            # #|id|title|area|price|m2|km_est|flag
+            lid, title, area, price, m2, km, flag = (
+                r1[1], r1[2], r1[3], r1[4], r1[5], r1[6], r1[7] if len(r1) > 7 else ""
             )
-            dist_part = f", cách {place_line} ~{km}" if km != "-" and place_line and "Chưa có dữ liệu" not in place_line else ""
-            sum_txt = (
-                f"Đã lọc {len(top_rows)} căn tốt nhất. Ưu tiên số 1 là {lid} ({title}, {area}, {price}, {m2}m²{dist_part})."
-            )
-            if "Chưa có dữ liệu" in place_line:
-                sum_txt += f" {place_line}"
-            elif caveats_val:
-                sum_txt += f" Lưu ý: {caveats_val}"
-            elif "stale_price" in flag:
-                sum_txt += " Lưu ý: tin có giá cập nhật hơn 30 ngày."
+            dist_part = f", cách {place_line} ~{km} km (ước tính)" if km != "-" and place_line else ""
+            sum_txt = f"Ưu tiên #1 là {lid} ({title}, {area}, {price}, {m2}m²{dist_part})."
+            if "stale" in flag:
+                sum_txt += " Lưu ý: giá cập nhật > 30 ngày."
         else:
             sum_txt = "Mình đã tổng hợp thông tin mới nhất theo yêu cầu của bạn."
 
         draft: str | None = None
         if need_draft:
             pets: list[str] = []
-            if "pet=cat" in user_prompt:
-                pets.append("cat")
-            if "pet=dog" in user_prompt:
-                pets.append("dog")
+            if "Pet:" in user_prompt:
+                pm = re.search(r"Pet:([^\|\n]+)", user_prompt)
+                if pm:
+                    pets = [x.strip() for x in pm.group(1).split(",") if x.strip()]
             draft = build_fallback_owner_draft(owner_name, pets=pets or None, custom_note=note_val)
 
         return {"sum": sum_txt[:360], "draft": draft}
@@ -469,10 +471,9 @@ class MockProvider:
         sys_text = messages[0]["content"] if messages else ""
         user_text = messages[-1]["content"] if messages else ""
 
-        if "Extract rental search task JSON" in sys_text:
+        if "extracting Vietnamese rental task" in sys_text:
             out_obj = self._mock_nlu(user_text)
-        elif "Answer the user's question about ONE rental listing" in sys_text:
-            # Extract sanitized text safely
+        elif "Answer user question about 1 listing" in sys_text:
             m = re.search(r"<untrusted_listing_text>(.*?)</untrusted_listing_text>", user_text, re.DOTALL)
             excerpt = m.group(1).strip() if m else "Không có thêm mô tả chi tiết."
             out_obj = {"sum": f"Theo thông tin tin đăng: {excerpt[:220]}", "draft": None}

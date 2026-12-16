@@ -143,7 +143,7 @@ class TokenMeter:
         )
         with self._db.read() as conn:
             call_rows = conn.execute(
-                "SELECT * FROM llm_calls WHERE run_id = ? ORDER BY rowid ASC", (active_run,)
+                "SELECT * FROM llm_calls ORDER BY rowid ASC"
             ).fetchall()
             plan_rows = conn.execute(
                 "SELECT * FROM plans ORDER BY created_at ASC"

@@ -300,8 +300,8 @@ class TurnPipeline:
         def _validate_nlu(obj: dict[str, Any]) -> str | None:
             if not isinstance(obj.get("i"), list) or len(obj["i"]) == 0:
                 return "missing non-empty intents list 'i'"
-            if not isinstance(obj.get("s"), dict):
-                return "missing dict 's'"
+            if "s" in obj and not isinstance(obj.get("s"), dict):
+                return "'s' must be an object"
             return None
 
         nlu_tokens = {"calls": 0, "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0}
@@ -337,16 +337,24 @@ class TurnPipeline:
 
         intents: list[str] = list(task_spec.get("i") or ["search"])
         spans: dict[str, Any] = dict(task_spec.get("s") or {})
-        raw_updated_keys: set[str] = set(task_spec.get("u") or [])
+        text_norm_for_guards = norm_vi(text_redacted)
+        # Deterministic guard: "negotiate" requires an actual bargaining cue (never misclassify a budget tweak as bargaining)
+        if "negotiate" in intents and not re.search(
+            r"\b(thuong luong|tra gia|mac ca|giam gia|bot gia|xin giam|deal|fix gia|ep gia)\b",
+            text_norm_for_guards,
+        ):
+            intents = [x for x in intents if x != "negotiate"]
+            if not intents:
+                intents = ["search"]
         # Deterministic guard: an update to an already-confirmed criterion is ONLY explicit
         # if the user's actual message contains an explicit replacement cue (never trust LLM alone!).
         explicit_replace_cue = bool(
             re.search(
                 r"\b(doi sang|doi thanh|chuyen sang|sua thanh|thoi bo|cap nhat|nang len|tang len|giam xuong|chot lai)\b",
-                norm_vi(text_redacted),
+                text_norm_for_guards,
             )
         )
-        updated_keys: set[str] = raw_updated_keys if explicit_replace_cue else set()
+        updated_keys: set[str] = set(spans.keys()) if explicit_replace_cue else set()
         negated_keys: set[str] = set(task_spec.get("n") or [])
         refs: list[str] = list(task_spec.get("r") or [])
         custom_note: str | None = task_spec.get("m")
@@ -627,9 +635,9 @@ class TurnPipeline:
         unresolved_ref: str | None = None
         for r in refs:
             rn = norm_vi(r)
-            lm = re.match(r"^l(\d{3})$", rn)
+            lm = re.search(r"\bl(\d{3})\b", rn)
             if lm:
-                cand = self._repo.get_by_id(r.upper(), viewer)
+                cand = self._repo.get_by_id(f"L{lm.group(1)}", viewer)
                 if cand:
                     session.focus_listing_id = cand["id"]
                     continue
@@ -927,6 +935,7 @@ class TurnPipeline:
         use_llm_s8 = (
             subtask_ids["S8"]["agent"] == "llm:composer"
             and len(top_listings) > 0
+            and not brief.conflicts
             and budget_guard.can_call_llm()
             and not budget_guard.is_degraded
         )
@@ -954,8 +963,8 @@ class TurnPipeline:
                     return "forbidden phone or URL in sum"
                 if wants_draft:
                     d_val = str(obj.get("draft") or "").strip()
-                    if not d_val or "{title}" not in d_val or "{slot}" not in d_val:
-                        return "draft must contain {title} and {slot}"
+                    if not d_val or "{slot}" not in d_val:
+                        return "draft must contain {slot}"
                     if contains_unmasked_phone(d_val) or URL_RE.search(d_val):
                         return "forbidden phone or URL in draft"
                     if len(d_val.split()) > 120:
@@ -979,6 +988,10 @@ class TurnPipeline:
                     validator=_validate_comp,
                 )
                 summary_text = comp_res["data"]["sum"].strip()
+                # Append deterministic caveats by code (0 LLM input/output tokens spent echoing static caveats!)
+                for cav in caveats[:2]:
+                    if cav and cav[:20].lower() not in summary_text.lower():
+                        summary_text = f"{summary_text} {cav}"
                 draft_template = comp_res["data"].get("draft")
                 turn_tokens["calls"] += len(comp_res["call_ids"])
                 turn_tokens["input_tokens"] += comp_res["input_tokens"]
@@ -1010,7 +1023,7 @@ class TurnPipeline:
                     owner_name, pets=brief.get_value("pets"), custom_note=custom_note
                 )
 
-        s8_out = {"sum": summary_text, "draft": draft_template}
+        s8_out = {"sum": summary_text, "draft": draft_template, "has_target": target_listing is not None}
         assert evaluate_done_when(subtask_ids["S8"]["done_when"], {"output": s8_out})
         self._plans.update_subtask(
             plan_id,
@@ -1288,6 +1301,67 @@ class TurnPipeline:
                 plan_id=plan_id, turn_tokens=zero_tokens,
             )
 
+        if kind == "select_date":
+            date_str = str(qr.get("value") or "")
+            lid = qr.get("listing_id") or session.focus_listing_id
+            item = self._repo.get_by_id(lid, viewer) if lid else None
+            if not item:
+                return self._build_response(
+                    session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                    assistant_text="Không tìm thấy căn hộ để xem lịch trống.",
+                    listings=[], compare_table=None, question=None, assumptions=[],
+                    draft_preview=None, pending_actions=[], plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+                )
+            try:
+                picked_date = date.fromisoformat(date_str)
+            except ValueError:
+                picked_date = None
+            slot_info = get_available_slots(
+                item,
+                now=now,
+                target_date=picked_date,
+                booked_slots=self._gateway.get_booked_slots_map().get(item["id"], set()),
+            )
+            slots_on = slot_info.get("slots_on_date", [])
+            if len(slots_on) == 1:
+                slot = slots_on[0]
+                session.pending_question = None
+                plan_id = session.current_plan_id
+                draft_tpl = session.last_draft_template if session.last_draft_listing_id == item["id"] else None
+                pending_actions = self._create_t2_cards(
+                    listing=item, slot=slot, draft_template=draft_tpl, session=session,
+                    user_id=user_id, task_id=task_id, plan_id=plan_id,
+                    want_book=True, want_draft=True, pets=brief.get_value("pets"),
+                )
+                if plan_id:
+                    self._plans.update_subtask(plan_id, "S7", status="done", output={"chosen_slot": slot, "question": None}, finished=True)
+                    self._plans.update_subtask(plan_id, "S9", status="waiting_user", output={"status": "pending", "slot": slot})
+                    self._plans.update_subtask(plan_id, "S10", status="waiting_user", output={"status": "pending"})
+                    self._plans.update_plan_status(plan_id, status="waiting_user")
+                return self._build_response(
+                    session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                    assistant_text=(
+                        f"Ngày {qr.get('label', date_str)} chỉ còn 1 khung giờ trống ({format_slot_vi(slot)}), "
+                        "đã chuẩn bị sẵn thẻ xác nhận đặt lịch và gửi tin nhắn (0 token)."
+                    ),
+                    listings=[item], compare_table=None, question=None, assumptions=[],
+                    draft_preview=None, pending_actions=pending_actions,
+                    plan_id=plan_id, turn_tokens=zero_tokens,
+                )
+            cands = detect_ambiguities(
+                brief=brief, intents=["book"], all_active_listings=[item],
+                matched_candidates=[item], slot_info=slot_info, chosen_slot=None, target_listing=item,
+            )
+            q = select_single_question(cands)
+            qd = q.model_dump() if q else None
+            session.pending_question = qd
+            return self._build_response(
+                session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                assistant_text=f"Đã chọn ngày {qr.get('label', date_str)} cho căn {item['id']} (0 token).",
+                listings=[item], compare_table=None, question=qd, assumptions=[],
+                draft_preview=None, pending_actions=[], plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+            )
+
         if kind in ("resolve_conflict", "select_criterion", "relax_constraint", "confirm_assumption", "select_listing"):
             field = qr.get("field")
             val = qr.get("value")
@@ -1374,9 +1448,14 @@ class TurnPipeline:
     ) -> dict[str, Any]:
         target_id = session.focus_listing_id or (session.last_results[0] if session.last_results else None)
         for r in refs:
-            if re.match(r"^L\d{3}$", r.upper()):
-                target_id = r.upper()
+            lm = re.search(r"\bL(\d{3})\b", str(r).upper())
+            if lm:
+                target_id = f"L{lm.group(1)}"
                 break
+        if not target_id:
+            lm_txt = re.search(r"\bL(\d{3})\b", text_redacted.upper())
+            if lm_txt:
+                target_id = f"L{lm_txt.group(1)}"
         listing = self._repo.get_by_id(target_id, viewer) if target_id else None
         if not listing:
             resp = self._build_response(

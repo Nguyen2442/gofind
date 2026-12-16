@@ -74,7 +74,7 @@ def detect_ambiguities(
 ) -> list[AmbiguityCandidate]:
     """Deterministic detection of all 5 ambiguity categories with REAL data-backed quick replies."""
     cands: list[AmbiguityCandidate] = []
-    wants_book = any(i in intents for i in ("book", "send"))
+    wants_book = any(i in intents for i in ("book", "send", "draft"))
     wants_search = any(i in intents for i in ("search", "rank", "compare", "new"))
 
     # 1. CONFLICT (Brief contradictions — ALWAYS state BOTH confirmed & new values)
