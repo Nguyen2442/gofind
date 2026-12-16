@@ -23,10 +23,10 @@
 
 | Quyết định | Lý do | Đánh đổi |
 |---|---|---|
-| **Orchestrator xác định + tối đa 2 lần gọi LLM (`nlu`, `composer`)** | T1 trọn 3 lượt chỉ tốn **996 token thực tế** trên `gemini-3.5-flash-lite` (giảm 15–35× so với ReAct loop), không lỗi định dạng | Yêu cầu ngoài mẫu cần fallback planner |
+| **Orchestrator xác định + tối đa 2 lần gọi LLM (`nlu`, `composer`)** | T1 trọn 3 lượt chỉ tốn **609 token thực tế** trên `gemini-3.5-flash-lite` (giảm **−94.3% / 17.5×** so với Naive 1-shot 10 656 token, −38.9% so với v1.0 996 token), 0 retry | Yêu cầu ngoài mẫu cần fallback planner |
 | **System prompt tiếng Anh siêu gọn (~115/95 tok) + Pipe-delimited rows** | BPE tách tiếng Việt có dấu gấp 2–3×; định dạng bảng `\|` giảm 45% input Composer mà đầu ra vẫn là tiếng Việt tự nhiên | Cần ghi rõ 1 dòng phân biệt `area` (quận thuê) vs `place` (mốc đi lại) — phát hiện & sửa ngay khi test live trên Gemini 3.5! |
 | **FastPath 0-token + Residual Guard** | Tiết kiệm 100% token cho quick reply, `"có căn nào mới"`, `"căn thứ N"`, `"quên X"`, chọn giờ/giải quyết conflict; Residual Guard đảm bảo không rớt ý phụ | Cần duy trì tập stop-words tiếng Việt |
-| **Selective Composer** | Lượt đơn giản (như mâu thuẫn ngân sách T3: **362 token / 1 call**) không gọi Composer; UI vẫn render đủ thẻ, bảng, nút nhanh | Văn bản tóm tắt lượt tìm nhanh dùng template code |
+| **Selective Composer** | Lượt không cần soạn tin chủ nhà (mâu thuẫn ngân sách T3: **219 tok**, mốc lạ T5: **205 tok**, câu nói đời thường T8: **219 tok**, 0 kết quả T4B: **201 tok**) chỉ tốn **1 call NLU**; UI vẫn render đủ thẻ, bảng, nút nhanh | Văn bản tóm tắt lượt không soạn tin dùng template code xác định |
 | **Xác định Explicit vs Implicit Change bằng code xác định** | Live test cho thấy LLM đôi khi tự đánh dấu thay đổi trên câu ngầm định (`"tầm 15 củ cũng được"`). Kiểm tra từ khóa thay thế tường minh bằng code đảm bảo mâu thuẫn 100% chính xác | Người dùng đổi ý cần nói rõ ("đổi sang", "sửa thành") hoặc sửa trên Brief/nút bấm nhanh |
 | **5 lớp chống Prompt Injection & không gửi `description` mặc định** | Ranking 100% bằng code nên bất biến trước mọi injection; tiết kiệm 80% input | Khi user hỏi chi tiết mô tả mới bật mode detail trích ≤ 300 ký tự cách ly trong `<untrusted_listing_text>` |
 | **SQLite WAL + `BEGIN IMMEDIATE` + `UNIQUE(listing_id, slot)`** | Chống double-book & race condition khi bấm xác nhận song song (đã kiểm chứng bằng test 4 thread), không cần service DB riêng | Phù hợp triển khai 1 node |
@@ -40,7 +40,7 @@
 - **Công cụ sử dụng**: Antigravity (Claude / Gemini agentic coding) dùng để:
   1. Phân tích đề bài, bóc tách yêu cầu, cổng loại và viết bộ tài liệu đặc tả (`ARCHITECTURE.md`, `docs/specs/01..04`, `docs/03_USECASES_AND_EXCEPTIONS.md`).
   2. Triển khai khung code backend (FastAPI/SQLite/Python 3.12), frontend (React/Vite/TS), Dockerfile multi-stage và bộ dữ liệu mẫu 26 tin giả.
-  3. Viết và chạy 131 bài test tự động (`pytest`), test kiến trúc bằng AST (`test_architecture_invariants.py`), live benchmark với `gemini-3.5-flash-lite` và kiểm tra Docker build.
+  3. Viết và chạy **137 bài test tự động (`pytest`)**, test kiến trúc bằng AST (`test_architecture_invariants.py`), audit tối ưu token v1.1 trên bộ benchmark 10 kịch bản live (`T1–T9`) với `gemini-3.5-flash-lite` và kiểm tra Docker build.
 - **Kiểm soát & chịu trách nhiệm**: Mọi mô-đun lõi an toàn (chuẩn hoá tiền/ngày, che SĐT theo vai, cổng xác nhận giao dịch, state machine Brief, chống injection, `KeyVault`, đo token) đều đã được rà soát, kiểm thử tự động và xác minh thực tế không rò rỉ khóa/SĐT.
 
 ---

@@ -27,7 +27,7 @@ curl -s http://localhost:8000/api/health
 ```
 Kết quả kỳ vọng: `"status": "ok"`, `"listings_count": 26`, `"mode": "mock"` (tự nạp sẵn 26 tin mẫu + 6 địa điểm mốc).
 
-### Bước 3: Chạy toàn bộ 131 bài kiểm thử tự động trong container
+### Bước 3: Chạy toàn bộ 137 bài kiểm thử tự động trong container
 ```bash
 docker compose run --rm app pytest -v
 ```
@@ -57,7 +57,7 @@ uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# 3. Chạy 131 test tự động
+# 3. Chạy 137 test tự động
 .venv/bin/pytest -v
 ```
 
@@ -81,7 +81,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 | Nhà cung cấp | Base URL | Model gợi ý | Ghi chú |
 |---|---|---|---|
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` / `gpt-4.1-mini` | Hỗ trợ `cached_tokens` |
-| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` | Đã kiểm chứng thực tế (**996 tok** cho trọn T1) |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` | Đã kiểm chứng thực tế (**609 tok** cho trọn T1 v1.1) |
 | OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` | Dùng 1 key cho mọi hãng |
 | Anthropic | `https://api.anthropic.com/v1` | `claude-3-5-haiku-latest` | Hỗ trợ đọc `cache_read_input_tokens` |
 | DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` | Tương thích OpenAI chuẩn |

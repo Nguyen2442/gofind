@@ -1,22 +1,22 @@
 {
-  "run_id": "2026-12-16-01",
+  "run_id": "2026-12-16-v1.1-live-gemini",
   "model": "gemini-3.5-flash-lite",
   "provider_host": "generativelanguage.googleapis.com",
   "tasks": [
     {
       "task_id": "T1",
-      "duration_ms": 8887,
+      "duration_ms": 11799,
       "plan": {
-        "plan_id": "PL-T1-A89DE8",
+        "plan_id": "PL-T1-A99DDC",
         "task_id": "T1",
-        "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, so sánh quãng đường ước tính tới mốc, đặt lịch xem căn tốt nhất (có xác nhận T2), soạn & chuẩn bị gửi tin nhắn cho chủ nhà (có xác nhận T2)",
+        "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, so sánh quãng đường ước tính tới mốc, soạn & chuẩn bị gửi tin nhắn cho chủ nhà (có xác nhận T2)",
         "created_by": "code:plan_compiler",
         "brief_version": 1,
         "total_budget": {
-          "input_tokens": 960,
-          "output_tokens": 528,
+          "input_tokens": 624,
+          "output_tokens": 360,
           "model_calls": 3,
-          "max_ms": 19600,
+          "max_ms": 19400,
           "reserve_pct": 20
         },
         "budget_policy": {
@@ -51,20 +51,12 @@
             "reason": "Đồng bộ đầu ra từ S4, S5, S6, S7 trước khi chạy S8"
           },
           {
-            "at": "S9",
+            "at": "S10",
             "waits_for": [
               "S7",
               "S8"
             ],
-            "reason": "Đồng bộ đầu ra từ S7, S8 trước khi chạy S9"
-          },
-          {
-            "at": "S10",
-            "waits_for": [
-              "S8",
-              "S9"
-            ],
-            "reason": "Đồng bộ đầu ra từ S8, S9 trước khi chạy S10"
+            "reason": "Đồng bộ đầu ra từ S7, S8 trước khi chạy S10"
           }
         ],
         "risks": [
@@ -155,8 +147,8 @@
             "depends_on": [],
             "done_when": "len(output.i) >= 1",
             "budget": {
-              "input_tokens": 350,
-              "output_tokens": 180,
+              "input_tokens": 240,
+              "output_tokens": 120,
               "model_calls": 1,
               "max_ms": 8000
             },
@@ -414,13 +406,12 @@
           },
           {
             "id": "S8",
-            "goal": "Soạn tóm tắt ngắn 1-2 câu và nháp tin nhắn cho chủ nhà giữ nguyên placeholder {title},{slot}",
+            "goal": "Soạn tóm tắt 1 câu về lựa chọn #1 và nháp tin nhắn cho chủ nhà giữ nguyên placeholder {title},{slot}",
             "agent": "llm:composer",
             "allowed_tools": [],
             "inputs": [
               "S5.output.rows (pipe-delimited, không mô tả, không SĐT)",
-              "brief.compact",
-              "S7.output.assumptions",
+              "contact.display_name",
               "S1.output.m"
             ],
             "output_schema": {
@@ -449,10 +440,10 @@
               "S6",
               "S7"
             ],
-            "done_when": "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum) and output.draft != None and '{slot}' in output.draft and '{title}' in output.draft and not contains_phone(output.draft) and not contains_url(output.draft) and word_count(output.draft) <= 120",
+            "done_when": "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum) and (not output.has_target or (output.draft != None and '{slot}' in output.draft and not contains_phone(output.draft) and not contains_url(output.draft) and word_count(output.draft) <= 120))",
             "budget": {
-              "input_tokens": 450,
-              "output_tokens": 260,
+              "input_tokens": 280,
+              "output_tokens": 180,
               "model_calls": 1,
               "max_ms": 10000
             },
@@ -466,16 +457,17 @@
             }
           },
           {
-            "id": "S9",
-            "goal": "Tạo thẻ xác nhận đặt lịch xem nhà (T2) gắn params_hash và token dùng 1 lần",
+            "id": "S10",
+            "goal": "Điền {slot},{title} vào nháp và tạo thẻ xác nhận gửi tin cho chủ nhà (T2)",
             "agent": "code:action_gateway",
             "allowed_tools": [
-              "propose_action:book_viewing"
+              "fill_template",
+              "propose_action:send_owner_message"
             ],
             "inputs": [
-              "S6.output.listing_id",
-              "S7.output.chosen_slot",
-              "session.user_id"
+              "S8.output.draft",
+              "S9.output.params",
+              "listing.title"
             ],
             "output_schema": {
               "type": "object",
@@ -499,45 +491,6 @@
             "on_failure": {
               "max_retries": 0,
               "retry_strategy": "",
-              "fallback": "chưa có giờ -> trạng thái waiting_user, resume 0 token khi user chọn giờ",
-              "replan_if": "slot không còn trống lúc confirm -> replan từ S6"
-            }
-          },
-          {
-            "id": "S10",
-            "goal": "Điền {slot},{title} vào nháp và tạo thẻ xác nhận gửi tin cho chủ nhà (T2)",
-            "agent": "code:action_gateway",
-            "allowed_tools": [
-              "fill_template",
-              "propose_action:send_owner_message"
-            ],
-            "inputs": [
-              "S8.output.draft",
-              "S9.output.params",
-              "listing.title"
-            ],
-            "output_schema": {
-              "type": "object",
-              "required": [
-                "status"
-              ]
-            },
-            "depends_on": [
-              "S8",
-              "S9"
-            ],
-            "done_when": "output.status in ['pending', 'waiting_user', 'skipped']",
-            "budget": {
-              "input_tokens": 0,
-              "output_tokens": 0,
-              "model_calls": 0,
-              "max_ms": 200
-            },
-            "needs_confirmation": true,
-            "risk_tier": "T2",
-            "on_failure": {
-              "max_retries": 0,
-              "retry_strategy": "",
               "fallback": "giữ bản nháp T1 hiển thị trước khi có giờ xem",
               "replan_if": "user sửa giờ trên thẻ S9 -> code tự điền lại {slot} & cấp token mới (0 token)"
             }
@@ -548,8 +501,8 @@
         {
           "id": "S1",
           "status": "done",
-          "tokens_used": 427,
-          "token_budget": 530
+          "tokens_used": 255,
+          "token_budget": 360
         },
         {
           "id": "S10",
@@ -596,14 +549,8 @@
         {
           "id": "S8",
           "status": "done",
-          "tokens_used": 569,
-          "token_budget": 710
-        },
-        {
-          "id": "S9",
-          "status": "done",
-          "tokens_used": 0,
-          "token_budget": 0
+          "tokens_used": 354,
+          "token_budget": 460
         }
       ],
       "calls": [
@@ -613,13 +560,13 @@
           "agent": "nlu",
           "subtask_id": "S1",
           "purpose": "understand",
-          "input_tokens": 345,
+          "input_tokens": 195,
           "cached_input_tokens": 0,
-          "output_tokens": 82,
+          "output_tokens": 60,
           "usage_source": "provider",
           "retry_of": null,
-          "latency_ms": 4103,
-          "prompt_chars": 1184,
+          "latency_ms": 9658,
+          "prompt_chars": 630,
           "context_items": 1
         },
         {
@@ -628,36 +575,36 @@
           "agent": "composer",
           "subtask_id": "S8",
           "purpose": "compose",
-          "input_tokens": 465,
+          "input_tokens": 266,
           "cached_input_tokens": 0,
-          "output_tokens": 104,
+          "output_tokens": 88,
           "usage_source": "provider",
           "retry_of": null,
-          "latency_ms": 4726,
-          "prompt_chars": 1229,
+          "latency_ms": 2076,
+          "prompt_chars": 680,
           "context_items": 3
         }
       ],
       "totals": {
         "calls": 2,
-        "input_tokens": 810,
+        "input_tokens": 461,
         "cached_input_tokens": 0,
-        "output_tokens": 186,
-        "total_tokens": 996
+        "output_tokens": 148,
+        "total_tokens": 609
       }
     },
     {
       "task_id": "T3",
-      "duration_ms": 1882,
+      "duration_ms": 5098,
       "plan": {
-        "plan_id": "PL-T3-109514",
+        "plan_id": "PL-T3-5AD86B",
         "task_id": "T3",
         "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, so sánh quãng đường ước tính tới mốc",
         "created_by": "code:plan_compiler",
         "brief_version": 6,
         "total_budget": {
-          "input_tokens": 420,
-          "output_tokens": 216,
+          "input_tokens": 288,
+          "output_tokens": 144,
           "model_calls": 2,
           "max_ms": 9050,
           "reserve_pct": 20
@@ -780,8 +727,8 @@
             "depends_on": [],
             "done_when": "len(output.i) >= 1",
             "budget": {
-              "input_tokens": 350,
-              "output_tokens": 180,
+              "input_tokens": 240,
+              "output_tokens": 120,
               "model_calls": 1,
               "max_ms": 8000
             },
@@ -999,13 +946,12 @@
           },
           {
             "id": "S8",
-            "goal": "Tạo câu tóm tắt ngắn bằng template code (0 token)",
+            "goal": "Tạo câu tóm tắt xác định kèm lưu ý bằng template code (0 token)",
             "agent": "code:template_composer",
             "allowed_tools": [],
             "inputs": [
               "S5.output.rows (pipe-delimited, không mô tả, không SĐT)",
-              "brief.compact",
-              "S7.output.assumptions",
+              "contact.display_name",
               "S1.output.m"
             ],
             "output_schema": {
@@ -1055,8 +1001,8 @@
         {
           "id": "S1",
           "status": "done",
-          "tokens_used": 362,
-          "token_budget": 530
+          "tokens_used": 219,
+          "token_budget": 360
         },
         {
           "id": "S2",
@@ -1102,38 +1048,38 @@
           "agent": "nlu",
           "subtask_id": "S1",
           "purpose": "understand",
-          "input_tokens": 331,
+          "input_tokens": 203,
           "cached_input_tokens": 0,
-          "output_tokens": 31,
+          "output_tokens": 16,
           "usage_source": "provider",
           "retry_of": null,
-          "latency_ms": 1839,
-          "prompt_chars": 1055,
+          "latency_ms": 5052,
+          "prompt_chars": 577,
           "context_items": 1
         }
       ],
       "totals": {
         "calls": 1,
-        "input_tokens": 331,
+        "input_tokens": 203,
         "cached_input_tokens": 0,
-        "output_tokens": 31,
-        "total_tokens": 362
+        "output_tokens": 16,
+        "total_tokens": 219
       }
     },
     {
       "task_id": "T4",
-      "duration_ms": 5525,
+      "duration_ms": 9605,
       "plan": {
-        "plan_id": "PL-T4-B4E8FD",
+        "plan_id": "PL-T4-B64A1F",
         "task_id": "T4",
-        "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, so sánh quãng đường ước tính tới mốc, đặt lịch xem căn tốt nhất (có xác nhận T2), soạn & chuẩn bị gửi tin nhắn cho chủ nhà (có xác nhận T2)",
+        "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, so sánh quãng đường ước tính tới mốc, soạn & chuẩn bị gửi tin nhắn cho chủ nhà (có xác nhận T2)",
         "created_by": "code:plan_compiler",
         "brief_version": 1,
         "total_budget": {
-          "input_tokens": 960,
-          "output_tokens": 528,
+          "input_tokens": 624,
+          "output_tokens": 360,
           "model_calls": 3,
-          "max_ms": 19600,
+          "max_ms": 19400,
           "reserve_pct": 20
         },
         "budget_policy": {
@@ -1168,20 +1114,12 @@
             "reason": "Đồng bộ đầu ra từ S4, S5, S6, S7 trước khi chạy S8"
           },
           {
-            "at": "S9",
+            "at": "S10",
             "waits_for": [
               "S7",
               "S8"
             ],
-            "reason": "Đồng bộ đầu ra từ S7, S8 trước khi chạy S9"
-          },
-          {
-            "at": "S10",
-            "waits_for": [
-              "S8",
-              "S9"
-            ],
-            "reason": "Đồng bộ đầu ra từ S8, S9 trước khi chạy S10"
+            "reason": "Đồng bộ đầu ra từ S7, S8 trước khi chạy S10"
           }
         ],
         "risks": [
@@ -1272,8 +1210,8 @@
             "depends_on": [],
             "done_when": "len(output.i) >= 1",
             "budget": {
-              "input_tokens": 350,
-              "output_tokens": 180,
+              "input_tokens": 240,
+              "output_tokens": 120,
               "model_calls": 1,
               "max_ms": 8000
             },
@@ -1531,13 +1469,12 @@
           },
           {
             "id": "S8",
-            "goal": "Soạn tóm tắt ngắn 1-2 câu và nháp tin nhắn cho chủ nhà giữ nguyên placeholder {title},{slot}",
+            "goal": "Soạn tóm tắt 1 câu về lựa chọn #1 và nháp tin nhắn cho chủ nhà giữ nguyên placeholder {title},{slot}",
             "agent": "llm:composer",
             "allowed_tools": [],
             "inputs": [
               "S5.output.rows (pipe-delimited, không mô tả, không SĐT)",
-              "brief.compact",
-              "S7.output.assumptions",
+              "contact.display_name",
               "S1.output.m"
             ],
             "output_schema": {
@@ -1566,10 +1503,10 @@
               "S6",
               "S7"
             ],
-            "done_when": "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum) and output.draft != None and '{slot}' in output.draft and '{title}' in output.draft and not contains_phone(output.draft) and not contains_url(output.draft) and word_count(output.draft) <= 120",
+            "done_when": "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum) and (not output.has_target or (output.draft != None and '{slot}' in output.draft and not contains_phone(output.draft) and not contains_url(output.draft) and word_count(output.draft) <= 120))",
             "budget": {
-              "input_tokens": 450,
-              "output_tokens": 260,
+              "input_tokens": 280,
+              "output_tokens": 180,
               "model_calls": 1,
               "max_ms": 10000
             },
@@ -1583,16 +1520,17 @@
             }
           },
           {
-            "id": "S9",
-            "goal": "Tạo thẻ xác nhận đặt lịch xem nhà (T2) gắn params_hash và token dùng 1 lần",
+            "id": "S10",
+            "goal": "Điền {slot},{title} vào nháp và tạo thẻ xác nhận gửi tin cho chủ nhà (T2)",
             "agent": "code:action_gateway",
             "allowed_tools": [
-              "propose_action:book_viewing"
+              "fill_template",
+              "propose_action:send_owner_message"
             ],
             "inputs": [
-              "S6.output.listing_id",
-              "S7.output.chosen_slot",
-              "session.user_id"
+              "S8.output.draft",
+              "S9.output.params",
+              "listing.title"
             ],
             "output_schema": {
               "type": "object",
@@ -1616,45 +1554,6 @@
             "on_failure": {
               "max_retries": 0,
               "retry_strategy": "",
-              "fallback": "chưa có giờ -> trạng thái waiting_user, resume 0 token khi user chọn giờ",
-              "replan_if": "slot không còn trống lúc confirm -> replan từ S6"
-            }
-          },
-          {
-            "id": "S10",
-            "goal": "Điền {slot},{title} vào nháp và tạo thẻ xác nhận gửi tin cho chủ nhà (T2)",
-            "agent": "code:action_gateway",
-            "allowed_tools": [
-              "fill_template",
-              "propose_action:send_owner_message"
-            ],
-            "inputs": [
-              "S8.output.draft",
-              "S9.output.params",
-              "listing.title"
-            ],
-            "output_schema": {
-              "type": "object",
-              "required": [
-                "status"
-              ]
-            },
-            "depends_on": [
-              "S8",
-              "S9"
-            ],
-            "done_when": "output.status in ['pending', 'waiting_user', 'skipped']",
-            "budget": {
-              "input_tokens": 0,
-              "output_tokens": 0,
-              "model_calls": 0,
-              "max_ms": 200
-            },
-            "needs_confirmation": true,
-            "risk_tier": "T2",
-            "on_failure": {
-              "max_retries": 0,
-              "retry_strategy": "",
               "fallback": "giữ bản nháp T1 hiển thị trước khi có giờ xem",
               "replan_if": "user sửa giờ trên thẻ S9 -> code tự điền lại {slot} & cấp token mới (0 token)"
             }
@@ -1665,8 +1564,8 @@
         {
           "id": "S1",
           "status": "done",
-          "tokens_used": 408,
-          "token_budget": 530
+          "tokens_used": 240,
+          "token_budget": 360
         },
         {
           "id": "S10",
@@ -1713,14 +1612,8 @@
         {
           "id": "S8",
           "status": "done",
-          "tokens_used": 519,
-          "token_budget": 710
-        },
-        {
-          "id": "S9",
-          "status": "waiting_user",
-          "tokens_used": 0,
-          "token_budget": 0
+          "tokens_used": 300,
+          "token_budget": 460
         }
       ],
       "calls": [
@@ -1730,13 +1623,13 @@
           "agent": "nlu",
           "subtask_id": "S1",
           "purpose": "understand",
-          "input_tokens": 329,
+          "input_tokens": 184,
           "cached_input_tokens": 0,
-          "output_tokens": 79,
+          "output_tokens": 56,
           "usage_source": "provider",
           "retry_of": null,
-          "latency_ms": 3804,
-          "prompt_chars": 1136,
+          "latency_ms": 2816,
+          "prompt_chars": 595,
           "context_items": 1
         },
         {
@@ -1745,38 +1638,561 @@
           "agent": "composer",
           "subtask_id": "S8",
           "purpose": "compose",
-          "input_tokens": 411,
+          "input_tokens": 221,
           "cached_input_tokens": 0,
-          "output_tokens": 108,
+          "output_tokens": 79,
           "usage_source": "provider",
           "retry_of": null,
-          "latency_ms": 1667,
-          "prompt_chars": 1108,
+          "latency_ms": 6728,
+          "prompt_chars": 612,
           "context_items": 2
         }
       ],
       "totals": {
         "calls": 2,
-        "input_tokens": 740,
+        "input_tokens": 405,
         "cached_input_tokens": 0,
-        "output_tokens": 187,
-        "total_tokens": 927
+        "output_tokens": 135,
+        "total_tokens": 540
+      }
+    },
+    {
+      "task_id": "T4B_ZERO_REPLAN",
+      "duration_ms": 3301,
+      "plan": {
+        "plan_id": "PL-T4B_ZERO_REPLAN-C45CFC",
+        "task_id": "T4B_ZERO_REPLAN",
+        "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, soạn & chuẩn bị gửi tin nhắn cho chủ nhà (có xác nhận T2)",
+        "created_by": "code:plan_compiler",
+        "brief_version": 1,
+        "total_budget": {
+          "input_tokens": 624,
+          "output_tokens": 360,
+          "model_calls": 3,
+          "max_ms": 19200,
+          "reserve_pct": 20
+        },
+        "budget_policy": {
+          "warn_at_pct": 80,
+          "on_warn": "Bật degrade mode: tắt retry LLM, Composer chuyển sang template code",
+          "on_exceed": "Dừng gọi model, trả kết quả xác định từ code kèm thông báo giữ ngân sách"
+        },
+        "parallel_groups": [],
+        "sync_points": [
+          {
+            "at": "S7",
+            "waits_for": [
+              "S2",
+              "S4",
+              "S6"
+            ],
+            "reason": "Đồng bộ đầu ra từ S2, S4, S6 trước khi chạy S7"
+          },
+          {
+            "at": "S8",
+            "waits_for": [
+              "S4",
+              "S6",
+              "S7"
+            ],
+            "reason": "Đồng bộ đầu ra từ S4, S6, S7 trước khi chạy S8"
+          },
+          {
+            "at": "S10",
+            "waits_for": [
+              "S7",
+              "S8"
+            ],
+            "reason": "Đồng bộ đầu ra từ S7, S8 trước khi chạy S10"
+          }
+        ],
+        "risks": [
+          "NLU trích sai span -> chuẩn hoá và so khớp DB bằng code + hiện giả định sửa được",
+          "0 kết quả hoặc căn top thiếu slot -> kích hoạt replan nới tiêu chí / chọn căn kế tiếp",
+          "Mô tả chứa chỉ dẫn độc hại -> không gửi mô tả cho model, xếp hạng 100% bằng code",
+          "Hành động cam kết sai tham số -> bắt buộc thẻ xác nhận gắn params_hash & token 1 lần"
+        ],
+        "replan_triggers": [
+          {
+            "when": "S3.output.count == 0",
+            "action": "replan:relax_constraints (thử nới từng ràng buộc, đếm kết quả thật)"
+          },
+          {
+            "when": "S6.output.slots_on_date == []",
+            "action": "replan:pick_next_with_slot hoặc hỏi ngày trống khác"
+          },
+          {
+            "when": "brief.version != plan.brief_version",
+            "action": "replan từ S2"
+          },
+          {
+            "when": "commute_place unresolved",
+            "action": "ghi rõ chưa có dữ liệu địa điểm, không bịa khoảng cách"
+          },
+          {
+            "when": "listing inactive before confirm",
+            "action": "huỷ thẻ xác nhận và replan từ S6"
+          }
+        ],
+        "subtasks": [
+          {
+            "id": "S1",
+            "goal": "Trích intents, raw span tiêu chí và tham chiếu từ câu người dùng thành TaskSpec JSON",
+            "agent": "llm:nlu",
+            "allowed_tools": [],
+            "inputs": [
+              "turn.text_redacted",
+              "brief.compact",
+              "session.pending_question"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "i",
+                "s",
+                "u",
+                "n",
+                "r",
+                "m"
+              ],
+              "properties": {
+                "i": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "s": {
+                  "type": "object"
+                },
+                "u": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "n": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "r": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "m": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "depends_on": [],
+            "done_when": "len(output.i) >= 1",
+            "budget": {
+              "input_tokens": 240,
+              "output_tokens": 120,
+              "model_calls": 1,
+              "max_ms": 8000
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 1,
+              "retry_strategy": "max_tokens*1.6, nhắc chỉ trả JSON",
+              "fallback": "rule_parser (regex khu vực/tiền/ngày từ DB)",
+              "replan_if": "không trích được intent -> hỏi 1 câu về mục tiêu"
+            }
+          },
+          {
+            "id": "S2",
+            "goal": "Chuẩn hoá tiền/ngày/khu vực/mốc bằng code và áp patch vào Search Brief",
+            "agent": "code:normalize+brief_state_machine",
+            "allowed_tools": [
+              "normalize_money",
+              "normalize_date_vi",
+              "resolve_area",
+              "resolve_place",
+              "brief_apply_patch"
+            ],
+            "inputs": [
+              "S1.output.s",
+              "brief",
+              "clock.now",
+              "places",
+              "listings.distinct_areas"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "brief_version",
+                "conflicts",
+                "assumptions"
+              ]
+            },
+            "depends_on": [
+              "S1"
+            ],
+            "done_when": "output.brief_version >= 1",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "giữ giá trị đã chốt nếu có mâu thuẫn, tạo conflict để hỏi",
+              "replan_if": "len(conflicts) > 0 -> hỏi nêu cả 2 giá trị"
+            }
+          },
+          {
+            "id": "S3",
+            "goal": "Lọc tin active thoả mọi ràng buộc cứng của Search Brief và gom tin trùng",
+            "agent": "code:search",
+            "allowed_tools": [
+              "search_listings",
+              "dedupe_listings",
+              "flag_stale_price"
+            ],
+            "inputs": [
+              "S2.output.criteria",
+              "clock.now"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "candidates",
+                "count",
+                "excluded"
+              ]
+            },
+            "depends_on": [
+              "S2"
+            ],
+            "done_when": "output.count >= 0",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 300
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "nếu bedrooms==N ra < top_k thì mở rộng bedrooms>=N kèm giả định",
+              "replan_if": "count == 0 -> replan:relax_constraints"
+            }
+          },
+          {
+            "id": "S4",
+            "goal": "Chấm điểm và chọn top-k căn tốt nhất bằng công thức minh bạch 100 điểm",
+            "agent": "code:rank",
+            "allowed_tools": [
+              "compute_distance",
+              "rank_listings"
+            ],
+            "inputs": [
+              "S3.output.candidates",
+              "S2.output.top_k",
+              "S2.output.commute_place"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "top"
+              ]
+            },
+            "depends_on": [
+              "S3"
+            ],
+            "done_when": "unique_clusters(output.top) and sorted_desc(output.top, 'score')",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "xếp theo giá tăng dần",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S6",
+            "goal": "Lấy các khung giờ xem nhà còn trống trong ngày yêu cầu của căn ưu tiên",
+            "agent": "code:slots",
+            "allowed_tools": [
+              "get_viewing_slots"
+            ],
+            "inputs": [
+              "S4.output",
+              "S2.output.viewing_date",
+              "clock.now"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "listing_id",
+                "slots_on_date",
+                "future_slots"
+              ]
+            },
+            "depends_on": [
+              "S4"
+            ],
+            "done_when": "output.listing_id != None or len(output.future_slots) >= 0",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "kiểm tra căn kế tiếp trong top hoặc liệt kê ngày trống khác",
+              "replan_if": "slots_on_date rỗng -> chọn căn kế tiếp hoặc hỏi ngày trống khác"
+            }
+          },
+          {
+            "id": "S7",
+            "goal": "Phát hiện 5 loại chưa rõ, chốt slot nếu duy nhất hoặc chọn tối đa 1 câu hỏi kèm lựa chọn từ dữ liệu thật",
+            "agent": "code:clarify",
+            "allowed_tools": [
+              "detect_ambiguity",
+              "select_question"
+            ],
+            "inputs": [
+              "S2.output.conflicts",
+              "S6.output",
+              "brief"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "chosen_slot",
+                "question",
+                "assumptions"
+              ]
+            },
+            "depends_on": [
+              "S2",
+              "S4",
+              "S6"
+            ],
+            "done_when": "output.question == None or len(output.question.text) > 0",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 100
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "hỏi đúng 1 câu ưu tiên cao nhất",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S8",
+            "goal": "Soạn tóm tắt 1 câu về lựa chọn #1 và nháp tin nhắn cho chủ nhà giữ nguyên placeholder {title},{slot}",
+            "agent": "llm:composer",
+            "allowed_tools": [],
+            "inputs": [
+              "S5.output.rows (pipe-delimited, không mô tả, không SĐT)",
+              "contact.display_name",
+              "S1.output.m"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "sum",
+                "draft"
+              ],
+              "properties": {
+                "sum": {
+                  "type": "string",
+                  "maxLength": 420
+                },
+                "draft": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 600
+                }
+              }
+            },
+            "depends_on": [
+              "S4",
+              "S6",
+              "S7"
+            ],
+            "done_when": "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum) and (not output.has_target or (output.draft != None and '{slot}' in output.draft and not contains_phone(output.draft) and not contains_url(output.draft) and word_count(output.draft) <= 120))",
+            "budget": {
+              "input_tokens": 280,
+              "output_tokens": 180,
+              "model_calls": 1,
+              "max_ms": 10000
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T1",
+            "on_failure": {
+              "max_retries": 1,
+              "retry_strategy": "nêu lỗi validator ngắn gọn",
+              "fallback": "template code giữ đủ {title} và {slot}",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S10",
+            "goal": "Điền {slot},{title} vào nháp và tạo thẻ xác nhận gửi tin cho chủ nhà (T2)",
+            "agent": "code:action_gateway",
+            "allowed_tools": [
+              "fill_template",
+              "propose_action:send_owner_message"
+            ],
+            "inputs": [
+              "S8.output.draft",
+              "S9.output.params",
+              "listing.title"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "status"
+              ]
+            },
+            "depends_on": [
+              "S7",
+              "S8"
+            ],
+            "done_when": "output.status in ['pending', 'waiting_user', 'skipped']",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": true,
+            "risk_tier": "T2",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "giữ bản nháp T1 hiển thị trước khi có giờ xem",
+              "replan_if": "user sửa giờ trên thẻ S9 -> code tự điền lại {slot} & cấp token mới (0 token)"
+            }
+          }
+        ]
+      },
+      "subtasks": [
+        {
+          "id": "S1",
+          "status": "done",
+          "tokens_used": 201,
+          "token_budget": 360
+        },
+        {
+          "id": "S10",
+          "status": "skipped",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S2",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S3",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S4",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S6",
+          "status": "skipped",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S7",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S8",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 460
+        }
+      ],
+      "calls": [
+        {
+          "call_id": "c6",
+          "turn": 1,
+          "agent": "nlu",
+          "subtask_id": "S1",
+          "purpose": "understand",
+          "input_tokens": 170,
+          "cached_input_tokens": 0,
+          "output_tokens": 31,
+          "usage_source": "provider",
+          "retry_of": null,
+          "latency_ms": 3247,
+          "prompt_chars": 546,
+          "context_items": 1
+        }
+      ],
+      "totals": {
+        "calls": 1,
+        "input_tokens": 170,
+        "cached_input_tokens": 0,
+        "output_tokens": 31,
+        "total_tokens": 201
       }
     },
     {
       "task_id": "T5",
-      "duration_ms": 4136,
+      "duration_ms": 4721,
       "plan": {
-        "plan_id": "PL-T5-361834",
+        "plan_id": "PL-T5-4F8756",
         "task_id": "T5",
         "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, so sánh quãng đường ước tính tới mốc",
         "created_by": "code:plan_compiler",
         "brief_version": 1,
         "total_budget": {
-          "input_tokens": 960,
-          "output_tokens": 372,
-          "model_calls": 3,
-          "max_ms": 19000,
+          "input_tokens": 288,
+          "output_tokens": 144,
+          "model_calls": 2,
+          "max_ms": 9050,
           "reserve_pct": 20
         },
         "budget_policy": {
@@ -1897,8 +2313,8 @@
             "depends_on": [],
             "done_when": "len(output.i) >= 1",
             "budget": {
-              "input_tokens": 350,
-              "output_tokens": 180,
+              "input_tokens": 240,
+              "output_tokens": 120,
               "model_calls": 1,
               "max_ms": 8000
             },
@@ -2116,13 +2532,12 @@
           },
           {
             "id": "S8",
-            "goal": "Soạn tóm tắt ngắn 1-2 câu và nháp tin nhắn cho chủ nhà giữ nguyên placeholder {title},{slot}",
-            "agent": "llm:composer",
+            "goal": "Tạo câu tóm tắt xác định kèm lưu ý bằng template code (0 token)",
+            "agent": "code:template_composer",
             "allowed_tools": [],
             "inputs": [
               "S5.output.rows (pipe-delimited, không mô tả, không SĐT)",
-              "brief.compact",
-              "S7.output.assumptions",
+              "contact.display_name",
               "S1.output.m"
             ],
             "output_schema": {
@@ -2152,15 +2567,15 @@
             ],
             "done_when": "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum)",
             "budget": {
-              "input_tokens": 450,
-              "output_tokens": 130,
-              "model_calls": 1,
-              "max_ms": 10000
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 50
             },
             "needs_confirmation": false,
             "risk_tier": "T1",
             "on_failure": {
-              "max_retries": 1,
+              "max_retries": 0,
               "retry_strategy": "nêu lỗi validator ngắn gọn",
               "fallback": "template code giữ đủ {title} và {slot}",
               "replan_if": "never"
@@ -2172,8 +2587,8 @@
         {
           "id": "S1",
           "status": "done",
-          "tokens_used": 347,
-          "token_budget": 530
+          "tokens_used": 205,
+          "token_budget": 360
         },
         {
           "id": "S2",
@@ -2208,48 +2623,1010 @@
         {
           "id": "S8",
           "status": "done",
-          "tokens_used": 358,
-          "token_budget": 580
+          "tokens_used": 0,
+          "token_budget": 0
         }
       ],
       "calls": [
         {
-          "call_id": "c6",
+          "call_id": "c7",
           "turn": 1,
           "agent": "nlu",
           "subtask_id": "S1",
           "purpose": "understand",
-          "input_tokens": 300,
+          "input_tokens": 167,
           "cached_input_tokens": 0,
-          "output_tokens": 47,
+          "output_tokens": 38,
           "usage_source": "provider",
           "retry_of": null,
-          "latency_ms": 2220,
-          "prompt_chars": 1029,
+          "latency_ms": 4673,
+          "prompt_chars": 528,
+          "context_items": 1
+        }
+      ],
+      "totals": {
+        "calls": 1,
+        "input_tokens": 167,
+        "cached_input_tokens": 0,
+        "output_tokens": 38,
+        "total_tokens": 205
+      }
+    },
+    {
+      "task_id": "T7_DETAIL",
+      "duration_ms": 7840,
+      "plan": {
+        "note": "FastPath không cần lập kế hoạch nhiều bước"
+      },
+      "subtasks": [],
+      "calls": [
+        {
+          "call_id": "c8",
+          "turn": 1,
+          "agent": "nlu",
+          "subtask_id": "S1",
+          "purpose": "understand",
+          "input_tokens": 167,
+          "cached_input_tokens": 0,
+          "output_tokens": 30,
+          "usage_source": "provider",
+          "retry_of": null,
+          "latency_ms": 3644,
+          "prompt_chars": 539,
           "context_items": 1
         },
         {
-          "call_id": "c7",
+          "call_id": "c9",
           "turn": 1,
           "agent": "composer",
-          "subtask_id": "S8",
+          "subtask_id": null,
           "purpose": "compose",
-          "input_tokens": 292,
+          "input_tokens": 146,
           "cached_input_tokens": 0,
-          "output_tokens": 66,
+          "output_tokens": 50,
           "usage_source": "provider",
           "retry_of": null,
-          "latency_ms": 1872,
-          "prompt_chars": 893,
+          "latency_ms": 4196,
+          "prompt_chars": 431,
           "context_items": 1
         }
       ],
       "totals": {
         "calls": 2,
-        "input_tokens": 592,
+        "input_tokens": 313,
         "cached_input_tokens": 0,
-        "output_tokens": 113,
-        "total_tokens": 705
+        "output_tokens": 80,
+        "total_tokens": 393
+      }
+    },
+    {
+      "task_id": "T8_PARAPHRASE",
+      "duration_ms": 4549,
+      "plan": {
+        "plan_id": "PL-T8_PARAPHRASE-0158AB",
+        "task_id": "T8_PARAPHRASE",
+        "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, so sánh quãng đường ước tính tới mốc",
+        "created_by": "code:plan_compiler",
+        "brief_version": 1,
+        "total_budget": {
+          "input_tokens": 288,
+          "output_tokens": 144,
+          "model_calls": 2,
+          "max_ms": 9050,
+          "reserve_pct": 20
+        },
+        "budget_policy": {
+          "warn_at_pct": 80,
+          "on_warn": "Bật degrade mode: tắt retry LLM, Composer chuyển sang template code",
+          "on_exceed": "Dừng gọi model, trả kết quả xác định từ code kèm thông báo giữ ngân sách"
+        },
+        "parallel_groups": [
+          [
+            "S5",
+            "S7"
+          ]
+        ],
+        "sync_points": [
+          {
+            "at": "S7",
+            "waits_for": [
+              "S2",
+              "S4"
+            ],
+            "reason": "Đồng bộ đầu ra từ S2, S4 trước khi chạy S7"
+          },
+          {
+            "at": "S8",
+            "waits_for": [
+              "S4",
+              "S5",
+              "S7"
+            ],
+            "reason": "Đồng bộ đầu ra từ S4, S5, S7 trước khi chạy S8"
+          }
+        ],
+        "risks": [
+          "NLU trích sai span -> chuẩn hoá và so khớp DB bằng code + hiện giả định sửa được",
+          "0 kết quả hoặc căn top thiếu slot -> kích hoạt replan nới tiêu chí / chọn căn kế tiếp",
+          "Mô tả chứa chỉ dẫn độc hại -> không gửi mô tả cho model, xếp hạng 100% bằng code",
+          "Hành động cam kết sai tham số -> bắt buộc thẻ xác nhận gắn params_hash & token 1 lần"
+        ],
+        "replan_triggers": [
+          {
+            "when": "S3.output.count == 0",
+            "action": "replan:relax_constraints (thử nới từng ràng buộc, đếm kết quả thật)"
+          },
+          {
+            "when": "S6.output.slots_on_date == []",
+            "action": "replan:pick_next_with_slot hoặc hỏi ngày trống khác"
+          },
+          {
+            "when": "brief.version != plan.brief_version",
+            "action": "replan từ S2"
+          },
+          {
+            "when": "commute_place unresolved",
+            "action": "ghi rõ chưa có dữ liệu địa điểm, không bịa khoảng cách"
+          },
+          {
+            "when": "listing inactive before confirm",
+            "action": "huỷ thẻ xác nhận và replan từ S6"
+          }
+        ],
+        "subtasks": [
+          {
+            "id": "S1",
+            "goal": "Trích intents, raw span tiêu chí và tham chiếu từ câu người dùng thành TaskSpec JSON",
+            "agent": "llm:nlu",
+            "allowed_tools": [],
+            "inputs": [
+              "turn.text_redacted",
+              "brief.compact",
+              "session.pending_question"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "i",
+                "s",
+                "u",
+                "n",
+                "r",
+                "m"
+              ],
+              "properties": {
+                "i": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "s": {
+                  "type": "object"
+                },
+                "u": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "n": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "r": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "m": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "depends_on": [],
+            "done_when": "len(output.i) >= 1",
+            "budget": {
+              "input_tokens": 240,
+              "output_tokens": 120,
+              "model_calls": 1,
+              "max_ms": 8000
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 1,
+              "retry_strategy": "max_tokens*1.6, nhắc chỉ trả JSON",
+              "fallback": "rule_parser (regex khu vực/tiền/ngày từ DB)",
+              "replan_if": "không trích được intent -> hỏi 1 câu về mục tiêu"
+            }
+          },
+          {
+            "id": "S2",
+            "goal": "Chuẩn hoá tiền/ngày/khu vực/mốc bằng code và áp patch vào Search Brief",
+            "agent": "code:normalize+brief_state_machine",
+            "allowed_tools": [
+              "normalize_money",
+              "normalize_date_vi",
+              "resolve_area",
+              "resolve_place",
+              "brief_apply_patch"
+            ],
+            "inputs": [
+              "S1.output.s",
+              "brief",
+              "clock.now",
+              "places",
+              "listings.distinct_areas"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "brief_version",
+                "conflicts",
+                "assumptions"
+              ]
+            },
+            "depends_on": [
+              "S1"
+            ],
+            "done_when": "output.brief_version >= 1",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "giữ giá trị đã chốt nếu có mâu thuẫn, tạo conflict để hỏi",
+              "replan_if": "len(conflicts) > 0 -> hỏi nêu cả 2 giá trị"
+            }
+          },
+          {
+            "id": "S3",
+            "goal": "Lọc tin active thoả mọi ràng buộc cứng của Search Brief và gom tin trùng",
+            "agent": "code:search",
+            "allowed_tools": [
+              "search_listings",
+              "dedupe_listings",
+              "flag_stale_price"
+            ],
+            "inputs": [
+              "S2.output.criteria",
+              "clock.now"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "candidates",
+                "count",
+                "excluded"
+              ]
+            },
+            "depends_on": [
+              "S2"
+            ],
+            "done_when": "output.count >= 0",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 300
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "nếu bedrooms==N ra < top_k thì mở rộng bedrooms>=N kèm giả định",
+              "replan_if": "count == 0 -> replan:relax_constraints"
+            }
+          },
+          {
+            "id": "S4",
+            "goal": "Chấm điểm và chọn top-k căn tốt nhất bằng công thức minh bạch 100 điểm",
+            "agent": "code:rank",
+            "allowed_tools": [
+              "compute_distance",
+              "rank_listings"
+            ],
+            "inputs": [
+              "S3.output.candidates",
+              "S2.output.top_k",
+              "S2.output.commute_place"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "top"
+              ]
+            },
+            "depends_on": [
+              "S3"
+            ],
+            "done_when": "unique_clusters(output.top) and sorted_desc(output.top, 'score')",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "xếp theo giá tăng dần",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S5",
+            "goal": "Tạo bảng so sánh top-k gồm quãng đường ước tính từ toạ độ tới mốc đi lại",
+            "agent": "code:compare",
+            "allowed_tools": [
+              "compute_distance",
+              "build_compare_table"
+            ],
+            "inputs": [
+              "S4.output.top",
+              "S2.output.commute_place",
+              "places"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "rows",
+                "distance_note"
+              ]
+            },
+            "depends_on": [
+              "S4"
+            ],
+            "done_when": "len(output.distance_note) >= 5",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "mốc không có trong places -> ghi rõ chưa có dữ liệu, không đoán",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S7",
+            "goal": "Phát hiện 5 loại chưa rõ, chốt slot nếu duy nhất hoặc chọn tối đa 1 câu hỏi kèm lựa chọn từ dữ liệu thật",
+            "agent": "code:clarify",
+            "allowed_tools": [
+              "detect_ambiguity",
+              "select_question"
+            ],
+            "inputs": [
+              "S2.output.conflicts",
+              "S6.output",
+              "brief"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "chosen_slot",
+                "question",
+                "assumptions"
+              ]
+            },
+            "depends_on": [
+              "S2",
+              "S4"
+            ],
+            "done_when": "output.question == None or len(output.question.text) > 0",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 100
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "hỏi đúng 1 câu ưu tiên cao nhất",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S8",
+            "goal": "Tạo câu tóm tắt xác định kèm lưu ý bằng template code (0 token)",
+            "agent": "code:template_composer",
+            "allowed_tools": [],
+            "inputs": [
+              "S5.output.rows (pipe-delimited, không mô tả, không SĐT)",
+              "contact.display_name",
+              "S1.output.m"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "sum",
+                "draft"
+              ],
+              "properties": {
+                "sum": {
+                  "type": "string",
+                  "maxLength": 420
+                },
+                "draft": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 600
+                }
+              }
+            },
+            "depends_on": [
+              "S4",
+              "S5",
+              "S7"
+            ],
+            "done_when": "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum)",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 50
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T1",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "nêu lỗi validator ngắn gọn",
+              "fallback": "template code giữ đủ {title} và {slot}",
+              "replan_if": "never"
+            }
+          }
+        ]
+      },
+      "subtasks": [
+        {
+          "id": "S1",
+          "status": "done",
+          "tokens_used": 219,
+          "token_budget": 360
+        },
+        {
+          "id": "S2",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S3",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S4",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S5",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S7",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S8",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        }
+      ],
+      "calls": [
+        {
+          "call_id": "c10",
+          "turn": 1,
+          "agent": "nlu",
+          "subtask_id": "S1",
+          "purpose": "understand",
+          "input_tokens": 179,
+          "cached_input_tokens": 0,
+          "output_tokens": 40,
+          "usage_source": "provider",
+          "retry_of": null,
+          "latency_ms": 4502,
+          "prompt_chars": 567,
+          "context_items": 1
+        }
+      ],
+      "totals": {
+        "calls": 1,
+        "input_tokens": 179,
+        "cached_input_tokens": 0,
+        "output_tokens": 40,
+        "total_tokens": 219
+      }
+    },
+    {
+      "task_id": "T6_CACHE",
+      "duration_ms": 82,
+      "plan": {
+        "plan_id": "PL-T6_CACHE-384514",
+        "task_id": "T6_CACHE",
+        "user_goal": "Tìm & xếp hạng căn phù hợp theo Search Brief, so sánh quãng đường ước tính tới mốc",
+        "created_by": "code:plan_compiler",
+        "brief_version": 1,
+        "total_budget": {
+          "input_tokens": 288,
+          "output_tokens": 144,
+          "model_calls": 2,
+          "max_ms": 9050,
+          "reserve_pct": 20
+        },
+        "budget_policy": {
+          "warn_at_pct": 80,
+          "on_warn": "Bật degrade mode: tắt retry LLM, Composer chuyển sang template code",
+          "on_exceed": "Dừng gọi model, trả kết quả xác định từ code kèm thông báo giữ ngân sách"
+        },
+        "parallel_groups": [
+          [
+            "S5",
+            "S7"
+          ]
+        ],
+        "sync_points": [
+          {
+            "at": "S7",
+            "waits_for": [
+              "S2",
+              "S4"
+            ],
+            "reason": "Đồng bộ đầu ra từ S2, S4 trước khi chạy S7"
+          },
+          {
+            "at": "S8",
+            "waits_for": [
+              "S4",
+              "S5",
+              "S7"
+            ],
+            "reason": "Đồng bộ đầu ra từ S4, S5, S7 trước khi chạy S8"
+          }
+        ],
+        "risks": [
+          "NLU trích sai span -> chuẩn hoá và so khớp DB bằng code + hiện giả định sửa được",
+          "0 kết quả hoặc căn top thiếu slot -> kích hoạt replan nới tiêu chí / chọn căn kế tiếp",
+          "Mô tả chứa chỉ dẫn độc hại -> không gửi mô tả cho model, xếp hạng 100% bằng code",
+          "Hành động cam kết sai tham số -> bắt buộc thẻ xác nhận gắn params_hash & token 1 lần"
+        ],
+        "replan_triggers": [
+          {
+            "when": "S3.output.count == 0",
+            "action": "replan:relax_constraints (thử nới từng ràng buộc, đếm kết quả thật)"
+          },
+          {
+            "when": "S6.output.slots_on_date == []",
+            "action": "replan:pick_next_with_slot hoặc hỏi ngày trống khác"
+          },
+          {
+            "when": "brief.version != plan.brief_version",
+            "action": "replan từ S2"
+          },
+          {
+            "when": "commute_place unresolved",
+            "action": "ghi rõ chưa có dữ liệu địa điểm, không bịa khoảng cách"
+          },
+          {
+            "when": "listing inactive before confirm",
+            "action": "huỷ thẻ xác nhận và replan từ S6"
+          }
+        ],
+        "subtasks": [
+          {
+            "id": "S1",
+            "goal": "Trích intents, raw span tiêu chí và tham chiếu từ câu người dùng thành TaskSpec JSON",
+            "agent": "llm:nlu",
+            "allowed_tools": [],
+            "inputs": [
+              "turn.text_redacted",
+              "brief.compact",
+              "session.pending_question"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "i",
+                "s",
+                "u",
+                "n",
+                "r",
+                "m"
+              ],
+              "properties": {
+                "i": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "s": {
+                  "type": "object"
+                },
+                "u": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "n": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "r": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "m": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "depends_on": [],
+            "done_when": "len(output.i) >= 1",
+            "budget": {
+              "input_tokens": 240,
+              "output_tokens": 120,
+              "model_calls": 1,
+              "max_ms": 8000
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 1,
+              "retry_strategy": "max_tokens*1.6, nhắc chỉ trả JSON",
+              "fallback": "rule_parser (regex khu vực/tiền/ngày từ DB)",
+              "replan_if": "không trích được intent -> hỏi 1 câu về mục tiêu"
+            }
+          },
+          {
+            "id": "S2",
+            "goal": "Chuẩn hoá tiền/ngày/khu vực/mốc bằng code và áp patch vào Search Brief",
+            "agent": "code:normalize+brief_state_machine",
+            "allowed_tools": [
+              "normalize_money",
+              "normalize_date_vi",
+              "resolve_area",
+              "resolve_place",
+              "brief_apply_patch"
+            ],
+            "inputs": [
+              "S1.output.s",
+              "brief",
+              "clock.now",
+              "places",
+              "listings.distinct_areas"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "brief_version",
+                "conflicts",
+                "assumptions"
+              ]
+            },
+            "depends_on": [
+              "S1"
+            ],
+            "done_when": "output.brief_version >= 1",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "giữ giá trị đã chốt nếu có mâu thuẫn, tạo conflict để hỏi",
+              "replan_if": "len(conflicts) > 0 -> hỏi nêu cả 2 giá trị"
+            }
+          },
+          {
+            "id": "S3",
+            "goal": "Lọc tin active thoả mọi ràng buộc cứng của Search Brief và gom tin trùng",
+            "agent": "code:search",
+            "allowed_tools": [
+              "search_listings",
+              "dedupe_listings",
+              "flag_stale_price"
+            ],
+            "inputs": [
+              "S2.output.criteria",
+              "clock.now"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "candidates",
+                "count",
+                "excluded"
+              ]
+            },
+            "depends_on": [
+              "S2"
+            ],
+            "done_when": "output.count >= 0",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 300
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "nếu bedrooms==N ra < top_k thì mở rộng bedrooms>=N kèm giả định",
+              "replan_if": "count == 0 -> replan:relax_constraints"
+            }
+          },
+          {
+            "id": "S4",
+            "goal": "Chấm điểm và chọn top-k căn tốt nhất bằng công thức minh bạch 100 điểm",
+            "agent": "code:rank",
+            "allowed_tools": [
+              "compute_distance",
+              "rank_listings"
+            ],
+            "inputs": [
+              "S3.output.candidates",
+              "S2.output.top_k",
+              "S2.output.commute_place"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "top"
+              ]
+            },
+            "depends_on": [
+              "S3"
+            ],
+            "done_when": "unique_clusters(output.top) and sorted_desc(output.top, 'score')",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "xếp theo giá tăng dần",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S5",
+            "goal": "Tạo bảng so sánh top-k gồm quãng đường ước tính từ toạ độ tới mốc đi lại",
+            "agent": "code:compare",
+            "allowed_tools": [
+              "compute_distance",
+              "build_compare_table"
+            ],
+            "inputs": [
+              "S4.output.top",
+              "S2.output.commute_place",
+              "places"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "rows",
+                "distance_note"
+              ]
+            },
+            "depends_on": [
+              "S4"
+            ],
+            "done_when": "len(output.distance_note) >= 5",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 200
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "mốc không có trong places -> ghi rõ chưa có dữ liệu, không đoán",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S7",
+            "goal": "Phát hiện 5 loại chưa rõ, chốt slot nếu duy nhất hoặc chọn tối đa 1 câu hỏi kèm lựa chọn từ dữ liệu thật",
+            "agent": "code:clarify",
+            "allowed_tools": [
+              "detect_ambiguity",
+              "select_question"
+            ],
+            "inputs": [
+              "S2.output.conflicts",
+              "S6.output",
+              "brief"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "chosen_slot",
+                "question",
+                "assumptions"
+              ]
+            },
+            "depends_on": [
+              "S2",
+              "S4"
+            ],
+            "done_when": "output.question == None or len(output.question.text) > 0",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 100
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T0",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "",
+              "fallback": "hỏi đúng 1 câu ưu tiên cao nhất",
+              "replan_if": "never"
+            }
+          },
+          {
+            "id": "S8",
+            "goal": "Tạo câu tóm tắt xác định kèm lưu ý bằng template code (0 token)",
+            "agent": "code:template_composer",
+            "allowed_tools": [],
+            "inputs": [
+              "S5.output.rows (pipe-delimited, không mô tả, không SĐT)",
+              "contact.display_name",
+              "S1.output.m"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "sum",
+                "draft"
+              ],
+              "properties": {
+                "sum": {
+                  "type": "string",
+                  "maxLength": 420
+                },
+                "draft": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 600
+                }
+              }
+            },
+            "depends_on": [
+              "S4",
+              "S5",
+              "S7"
+            ],
+            "done_when": "len(output.sum) > 0 and not contains_phone(output.sum) and not contains_url(output.sum)",
+            "budget": {
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "model_calls": 0,
+              "max_ms": 50
+            },
+            "needs_confirmation": false,
+            "risk_tier": "T1",
+            "on_failure": {
+              "max_retries": 0,
+              "retry_strategy": "nêu lỗi validator ngắn gọn",
+              "fallback": "template code giữ đủ {title} và {slot}",
+              "replan_if": "never"
+            }
+          }
+        ]
+      },
+      "subtasks": [
+        {
+          "id": "S1",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 360
+        },
+        {
+          "id": "S2",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S3",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S4",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S5",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S7",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        },
+        {
+          "id": "S8",
+          "status": "done",
+          "tokens_used": 0,
+          "token_budget": 0
+        }
+      ],
+      "calls": [],
+      "totals": {
+        "calls": 0,
+        "input_tokens": 0,
+        "cached_input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
       }
     }
   ]

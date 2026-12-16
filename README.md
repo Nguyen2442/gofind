@@ -22,7 +22,7 @@ docker compose up --build
 Mở trình duyệt tại: **http://localhost:8000**
 
 - Khi mở lên, ứng dụng **tự nạp sẵn 26 tin đăng mẫu + 6 địa điểm mốc** (dữ liệu giả) và chạy được ngay ở **chế độ Mock** (không cần API Key).
-- Chạy toàn bộ **131 test tự động** trong container:
+- Chạy toàn bộ **137 test tự động** trong container:
 ```bash
 docker compose run --rm app pytest -v
 ```

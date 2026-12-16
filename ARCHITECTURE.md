@@ -1,6 +1,6 @@
 # GoFind AI Assistant — Kiến trúc
 
-> Bản thiết kế v1.0 (đã triển khai fullstack, vượt qua 131 unit/integration/security/AST tests và đo thực tế trên live `gemini-3.5-flash-lite`). Các spec chi tiết từng module nằm tại `docs/specs/01..04`, use cases & ngoại lệ tại `docs/03_USECASES_AND_EXCEPTIONS.md`, hướng dẫn chạy tại `docs/04_RUNBOOK_AND_JUDGE_GUIDE.md`, nhật ký token thật tại `docs/sample_token_log.json`.
+> Bản thiết kế v1.1 (đã triển khai fullstack, vượt qua 137 unit/integration/security/AST tests và đo thực tế 10 kịch bản live T1–T9 trên `gemini-3.5-flash-lite`). Các spec chi tiết từng module nằm tại `docs/specs/01..04`, use cases & ngoại lệ tại `docs/03_USECASES_AND_EXCEPTIONS.md`, hướng dẫn chạy tại `docs/04_RUNBOOK_AND_JUDGE_GUIDE.md`, nhật ký token thật tại `docs/sample_token_log.json`.
 > Nguyên tắc xuyên suốt: **model chỉ đề xuất, code quyết định.** Model hiểu ngôn ngữ và soạn văn bản. Mọi việc tính toán, trạng thái, quyền và cam kết đều do code xác định.
 
 ---
@@ -365,12 +365,23 @@ Trạng thái subtask: `pending → running → done | failed | skipped | waitin
 | 11 | **Prompt Prefix Cache + App Cache** | Phần tĩnh đặt đầu giống từng byte để tận dụng `cached_input_tokens`; app cache theo `sha256(input + brief_compact + model)` | −20–100% khi lặp lại |
 | 12 | **Capability Cache + Zero-Waste JSON Repair** | Ghi nhớ `(base_url, model)` có hỗ trợ `json_object` không + tự bóc markdown fence trước khi retry; cộng thêm không dùng vòng lặp ReAct nhiều agent | Tránh lãng phí call lỗi; −60–80% so với ReAct |
 
-**Số liệu đo thật trên live `gemini-3.5-flash-lite` (xem đầy đủ tại `docs/sample_token_log.json`):**
-- **T1 trọn 3 lượt (tìm, so sánh Q1, hỏi giờ, chọn giờ, sửa thẻ, xác nhận 2 thẻ T2):** **2 lần gọi LLM, 996 token tổng** (810 in / 186 out; ngân sách kế hoạch 1 488 token). Lượt 2 và 3 tốn **0 token**.
-- **T2 Phiên mới (`"Có căn nào mới không?"`):** **0 lần gọi LLM, 0 token** (FastPath + Brief bền).
-- **T3 Mâu thuẫn ngân sách (`"Tầm 15 củ cũng được"`):** **1 lần gọi LLM, 362 token** (Selective Composer tự bỏ qua bước soạn văn bản).
-- **T4 Truy vấn mới hoàn toàn (Tân Bình/Gò Vấp, chó, sân bay, CN tuần sau, hỏi phí gửi xe):** **2 lần gọi LLM, 927 token**.
-- **T5 Địa điểm mốc lạ (`"Đầm Sen"`):** **2 lần gọi LLM, 705 token**.
+**Số liệu đo thật trên live `gemini-3.5-flash-lite` — So sánh Baseline (Naive 1-Shot) vs v1.0 vs v1.1 (xem log đầy đủ tại `docs/sample_token_log.json`):**
+
+| Kịch bản | Naive 1-Shot (gửi full 26 tin) | GoFind v1.0 | **GoFind v1.1 (hiện tại)** | Giảm vs Naive / v1.0 |
+|---|---:|---:|---:|---|
+| **T1 trọn 3 lượt** (tìm, so sánh Q1, soạn tin, chọn giờ, sửa & xác nhận 2 thẻ T2) | **10 656** *(chỉ riêng Lượt 1; 3 lượt ≈ 12 756–33 100)* | 996 *(2 calls)* | **609** *(2 calls: 461 in / 148 out, 0 retry)* | **−94.3% vs Naive 1-shot (17.5×)** / **−38.9% vs v1.0** |
+| **T2 Phiên mới** (`"Có căn nào mới không?"`) | ~10 500 | 0 *(0 calls)* | **0** *(0 calls — FastPath + Brief bền)* | **−100%** |
+| **T3 Mâu thuẫn ngân sách** (`"Tầm 15 củ cũng được"`) | ~10 800 | 362 *(1 call)* | **219** *(1 call: 203 in / 16 out)* | **−98.0%** / **−39.5% vs v1.0** |
+| **T4 Truy vấn mới đa bước + ghi chú riêng** (`1PN, Q1, phí gửi xe, sáng mai`) | ~10 700 | 927 *(2 calls)* | **540** *(2 calls: 405 in / 135 out)* | **−95.0%** / **−41.7% vs v1.0** |
+| **T4B Replan 0 kết quả + soạn tin** (`1PN Q7/Q3 ≤ 9tr`) | ~10 600 | — | **201** *(1 call: bỏ qua Composer)* | **−98.1%** |
+| **T5 Địa điểm mốc lạ** (`"Đầm Sen"` + so sánh) | ~10 600 | 705 *(2 calls)* | **205** *(1 call: Selective Composer)* | **−98.1%** / **−70.9% vs v1.0** |
+| **T6 Lặp lại truy vấn (App Cache Hit)** | ~10 600 | — | **0** *(0 calls — SHA-256 Cache)* | **−100%** |
+| **T7 Hỏi chi tiết căn bị chèn chỉ dẫn (`L014`)** | ~10 600 | — | **393** *(2 calls, 0 lộ SĐT/URL)* | **−96.3%** |
+| **T8 Câu nói tự nhiên chưa từng thấy** (`"gần sân bay, chục củ quay đầu, 2 ngủ, bé cún"`) | ~10 600 | — | **219** *(1 call: Selective Composer)* | **−97.9%** |
+| **Tổng cả 9 kịch bản T1–T8** | ~96 000+ | — | **2 386** *(10 calls, 0 retry)* | **Cả 9 kịch bản < 1/4 của 1 lượt Naive** |
+| **T9 Hội thoại dài 10 lượt liên tiếp** (kiểm chứng tăng trưởng $O(1)$) | ~30 000–100 000+ | — | **2 016** *(7 calls, 3 FastPath 0-tok; TB 201.6 tok/lượt; Lượt 10: 283 in ≈ Lượt 2: 269 in)* | **Chứng minh context $O(1)$ không phình theo số lượt** |
+
+> **Ghi chú trung thực về `cached_input_tokens = 0` trên Gemini:** Gemini implicit prefix caching yêu cầu prefix tối thiểu ~1 024 token mới kích hoạt. Vì prompt hệ thống + ngữ cảnh v1.1 của GoFind chỉ còn **~167–266 token/call** (nhỏ hơn ngưỡng cache 4–6×), nên `cached_input_tokens = 0` là hệ quả tự nhiên của việc prompt đã đủ siêu nhỏ; đổi lại lớp **App Cache SHA-256** vẫn đạt **0 token** cho truy vấn lặp lại (T6).
 
 ### 5.1 Đánh đổi và ngưỡng bảo vệ chất lượng
 
@@ -672,35 +683,35 @@ flowchart LR
 - **Lượt 2**: user bấm "09:00" → FastPath (0 token) → S9, S10 tạo 2 thẻ xác nhận.
 - **Lượt 3**: user bấm xác nhận trên từng thẻ → ActionGateway thực thi + audit (0 token).
 
-## Phụ lục B — Nhật ký token thật xuất từ prototype (trên live `gemini-3.5-flash-lite`, lưu tại `docs/sample_token_log.json`)
+## Phụ lục B — Nhật ký token thật xuất từ prototype v1.1 (trên live `gemini-3.5-flash-lite`, lưu đầy đủ tại `docs/sample_token_log.json`)
 
 ```json
 {
-  "run_id": "2026-12-16-01",
+  "run_id": "2026-12-16-v1.1-live-gemini",
   "model": "gemini-3.5-flash-lite",
   "provider_host": "generativelanguage.googleapis.com",
   "tasks": [
     {
       "task_id": "T1",
-      "duration_ms": 8887,
-      "plan": { "plan_id": "PL-T1-A89DE8", "note": "Kế hoạch đầy đủ 10 subtasks như Phụ lục A", "total_budget_tokens": 1488 },
+      "duration_ms": 11799,
+      "plan": { "plan_id": "PL-T1-A99DDC", "note": "Kế hoạch đầy đủ như Phụ lục A", "total_budget_tokens": 984 },
       "subtasks": [
-        { "id": "S1", "status": "done", "tokens_used": 427, "token_budget": 530 },
+        { "id": "S1", "status": "done", "tokens_used": 255, "token_budget": 360 },
         { "id": "S2", "status": "done", "tokens_used": 0, "token_budget": 0 },
         { "id": "S3", "status": "done", "tokens_used": 0, "token_budget": 0 },
         { "id": "S4", "status": "done", "tokens_used": 0, "token_budget": 0 },
         { "id": "S5", "status": "done", "tokens_used": 0, "token_budget": 0 },
         { "id": "S6", "status": "done", "tokens_used": 0, "token_budget": 0 },
         { "id": "S7", "status": "done", "tokens_used": 0, "token_budget": 0 },
-        { "id": "S8", "status": "done", "tokens_used": 569, "token_budget": 710 },
+        { "id": "S8", "status": "done", "tokens_used": 354, "token_budget": 460 },
         { "id": "S9", "status": "done", "tokens_used": 0, "token_budget": 0 },
         { "id": "S10", "status": "done", "tokens_used": 0, "token_budget": 0 }
       ],
       "calls": [
-        { "call_id": "c1", "turn": 1, "agent": "nlu", "subtask_id": "S1", "purpose": "understand", "input_tokens": 345, "cached_input_tokens": 0, "output_tokens": 82, "usage_source": "provider", "retry_of": null, "latency_ms": 4103, "prompt_chars": 1004, "context_items": 1 },
-        { "call_id": "c2", "turn": 1, "agent": "composer", "subtask_id": "S8", "purpose": "compose", "input_tokens": 465, "cached_input_tokens": 0, "output_tokens": 104, "usage_source": "provider", "retry_of": null, "latency_ms": 4726, "prompt_chars": 1152, "context_items": 3 }
+        { "call_id": "c1", "turn": 1, "agent": "nlu", "subtask_id": "S1", "purpose": "understand", "input_tokens": 195, "cached_input_tokens": 0, "output_tokens": 60, "usage_source": "provider", "retry_of": null, "latency_ms": 9658, "prompt_chars": 630, "context_items": 1 },
+        { "call_id": "c2", "turn": 1, "agent": "composer", "subtask_id": "S8", "purpose": "compose", "input_tokens": 266, "cached_input_tokens": 0, "output_tokens": 88, "usage_source": "provider", "retry_of": null, "latency_ms": 2076, "prompt_chars": 680, "context_items": 3 }
       ],
-      "totals": { "calls": 2, "input_tokens": 810, "cached_input_tokens": 0, "output_tokens": 186, "total_tokens": 996 }
+      "totals": { "calls": 2, "input_tokens": 461, "cached_input_tokens": 0, "output_tokens": 148, "total_tokens": 609 }
     }
   ]
 }
