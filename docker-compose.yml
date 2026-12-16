@@ -11,6 +11,18 @@ services:
       - GOFIND_DATA_PATH=/app/data/sample_listings.json
       - GOFIND_STATIC_DIR=/app/static
       - TZ=Asia/Ho_Chi_Minh
+      # Optional RAM-only BYOK pass-through (empty by default -> starts in Mock Mode)
+      - GOFIND_LLM_API_KEY=${GOFIND_LLM_API_KEY:-}
+      - GOFIND_LLM_BASE_URL=${GOFIND_LLM_BASE_URL:-}
+      - GOFIND_LLM_MODEL=${GOFIND_LLM_MODEL:-}
+      - GOFIND_LLM_SECONDARY_MODEL=${GOFIND_LLM_SECONDARY_MODEL:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
     volumes:
       - gofind_var:/app/var
     extra_hosts:

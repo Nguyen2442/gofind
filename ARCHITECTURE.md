@@ -1,7 +1,13 @@
-# GoFind AI Assistant — Kiến trúc
+# GoFind AI Assistant — Kiến trúc (Clean Architecture v1.2)
 
-> Bản thiết kế v1.1 (đã triển khai fullstack, vượt qua 137 unit/integration/security/AST tests và đo thực tế 10 kịch bản live T1–T9 trên `gemini-3.5-flash-lite`). Các spec chi tiết từng module nằm tại `docs/specs/01..04`, use cases & ngoại lệ tại `docs/03_USECASES_AND_EXCEPTIONS.md`, hướng dẫn chạy tại `docs/04_RUNBOOK_AND_JUDGE_GUIDE.md`, nhật ký token thật tại `docs/sample_token_log.json`.
+> Bản thiết kế v1.2 theo **Clean Architecture (Ports & Adapters)** đã triển khai fullstack, vượt qua **140 unit/integration/security/AST tests** (kể cả kiểm chứng ranh giới tầng Clean Architecture bằng Python AST) và đo thực tế 10 kịch bản live T1–T9 trên `gemini-3.5-flash-lite`. Các spec chi tiết từng module nằm tại `docs/specs/01..04`, use cases & ngoại lệ tại `docs/03_USECASES_AND_EXCEPTIONS.md`, hướng dẫn chạy tại `docs/04_RUNBOOK_AND_JUDGE_GUIDE.md`, nhật ký token thật tại `docs/sample_token_log.json`.
 > Nguyên tắc xuyên suốt: **model chỉ đề xuất, code quyết định.** Model hiểu ngôn ngữ và soạn văn bản. Mọi việc tính toán, trạng thái, quyền và cam kết đều do code xác định.
+
+### Ranh giới Clean Architecture (cưỡng chế bằng AST trong CI)
+- **`app/domain/`**: Thuần Python + Pydantic (entities `Viewer`, `SearchBrief`, `SessionState`, `Protocol` ports, chuẩn hoá tiền/ngày/khu vực, che SĐT, chống injection, rank/dedupe/compare/slots, Clarify, DAG Plan Compiler, Safe AST DSL, FastPath, ContextBuilder). **0 import** từ `fastapi`, `sqlite3`, `httpx`, `infrastructure` hay `interfaces`.
+- **`app/application/`**: Orchestration & Use Cases (`TurnPipeline`, `search_listings`). **0 import** từ `fastapi` hay `interfaces`.
+- **`app/infrastructure/`**: Concrete I/O adapters (`persistence/` SQLite WAL + `ListingRepository`, `actions/` `ActionGateway` choke point T2/T3 duy nhất, `llm/` `KeyVault` RAM-only + `OpenAICompatProvider` choke point HTTP duy nhất + `TokenMeter` + `LLMGateway`).
+- **`app/interfaces/http/`** & **`app/container.py`**: FastAPI thin routers + Composition Root DI.
 
 ---
 
@@ -413,8 +419,9 @@ Trạng thái subtask: `pending → running → done | failed | skipped | waitin
 4. Output LLM qua schema + validator (cấm URL, cấm SĐT, kiểm tra độ dài và placeholder).
 5. Tin nhắn chủ nhà (nếu có) cũng được xử lý như dữ liệu không tin cậy.
 
-### 6.3 BYOK & Chống rò rỉ (`llm/keyvault.py`)
-- Key chỉ giữ trong RAM (`KeyVault`, không có `repr`/serialize); `GET /api/settings/llm` chỉ trả `{base_url, model, has_key: true, key_masked: "••••••••"}`.
+### 6.3 BYOK & Chống rò rỉ (`infrastructure/llm/keyvault.py`)
+- Hỗ trợ nạp API Key linh hoạt ở **cả Code/CLI** (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `GOFIND_LLM_API_KEY` → nạp 1 lần vào RAM khi khởi động) **lẫn UI** (Modal **Kết nối nhanh API Key** 1-click tự nhận diện nhà cung cấp từ tiền tố key + tab Cài đặt nâng cao).
+- Key chỉ giữ trong RAM (`KeyVault`, không có `repr`/serialize); `GET /api/settings/llm` chỉ trả `{base_url, model, has_key: true, key_masked: "••••••••", credential_source: "env"|"ui"|"none"}`.
 - `httpx.AsyncClient(follow_redirects=False)`: tuyệt đối không gửi tiếp header `Authorization` khi gặp 301/302 sang host khác.
 - `SecretRedactingFilter` cài trên toàn bộ logger (`root`, `uvicorn`, `httpx`, `httpcore`) + global exception handler làm sạch lỗi trước khi trả client.
 - Không lưu vào DB, file, cookie, `localStorage`, `sessionStorage`. Chưa có key → `MockProvider` tổng quát (không hard-code T1, `usage_source="mock"`).
