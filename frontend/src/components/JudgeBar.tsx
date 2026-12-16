@@ -32,9 +32,8 @@ interface Props {
 
 const NAV_ITEMS: Array<{ id: TabId; label: string; shortLabel: string; icon: React.FC<{ size?: number }> }> = [
   { id: "chat", label: "Tìm nhà", shortLabel: "Tìm nhà", icon: IconChat },
-  { id: "listings", label: "Khám phá", shortLabel: "Khám phá", icon: IconBuilding },
-  { id: "brief", label: "Nhu cầu", shortLabel: "Nhu cầu", icon: IconBookmark },
-  { id: "history", label: "Lịch sử", shortLabel: "Lịch sử", icon: IconHistory },
+  { id: "listings", label: "Căn hộ", shortLabel: "Căn hộ", icon: IconBuilding },
+  { id: "history", label: "Của tôi", shortLabel: "Của tôi", icon: IconBookmark },
 ];
 
 export const JudgeBar: React.FC<Props> = ({
@@ -211,18 +210,16 @@ export const JudgeBar: React.FC<Props> = ({
           <nav className="desktop-nav" aria-label="Điều hướng chính">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
+              const isActive = tab === item.id || (item.id === "history" && tab === "brief");
               return (
                 <button
                   key={item.id}
                   type="button"
-                  className={`nav-link ${tab === item.id ? "active" : ""}`}
+                  className={`nav-link ${isActive ? "active" : ""}`}
                   onClick={() => onSelectTab(item.id)}
                 >
                   <Icon size={15} />
                   <span>{item.label}</span>
-                  {item.id === "listings" && health && (
-                    <span className="nav-count mono">{health.listings_count}</span>
-                  )}
                 </button>
               );
             })}
@@ -231,24 +228,12 @@ export const JudgeBar: React.FC<Props> = ({
           <div className="header-actions">
             <button
               type="button"
-              className="btn ghost sm hide-xs"
+              className="btn ghost sm"
               onClick={handleNewSession}
-              title="Bắt đầu cuộc trò chuyện mới (vẫn nhớ nhu cầu tìm nhà của bạn)"
+              title="Cuộc trò chuyện mới"
             >
               <IconPlus size={14} />
-              <span>Trò chuyện mới</span>
-            </button>
-
-            <button
-              type="button"
-              className={`model-chip ${isLive ? "live" : "mock"}`}
-              onClick={onOpenQuickConnect}
-              title="Kết nối API Key hoặc đổi Model AI"
-            >
-              <span className={`live-dot ${isLive ? "live" : "mock"}`} />
-              <span className="model-chip-text">
-                {isLive ? health?.llm?.model : "Nhập API Key"}
-              </span>
+              <span className="hide-xs">Mới</span>
             </button>
 
             <button
@@ -259,10 +244,11 @@ export const JudgeBar: React.FC<Props> = ({
                 setConfirmReset(false);
               }}
               aria-expanded={drawerOpen}
-              aria-label="Mở bảng công cụ kỹ thuật & đánh giá"
+              aria-label="Cài đặt & Công cụ"
             >
+              <span className={`live-dot ${isLive ? "live" : "mock"}`} />
               <IconSliders size={14} />
-              <span className="hide-xs">Công cụ</span>
+              <span className="hide-xs">Cài đặt</span>
             </button>
           </div>
         </div>
@@ -294,8 +280,19 @@ export const JudgeBar: React.FC<Props> = ({
 
             <div className="drawer-body">
               <section className="drawer-group">
-                <div className="drawer-group-title">Màn hình Kỹ thuật & Giám khảo</div>
+                <div className="drawer-group-title">Kết nối AI & Màn hình Giám khảo</div>
                 <div className="drawer-btn-row">
+                  <button
+                    type="button"
+                    className="btn primary sm"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      onOpenQuickConnect();
+                    }}
+                  >
+                    <IconKey size={14} />
+                    <span>{isLive ? `Model: ${health?.llm?.model}` : "Nhập nhanh API Key"}</span>
+                  </button>
                   <button
                     type="button"
                     className={`btn sm ${tab === "plan" ? "primary" : ""}`}
@@ -315,8 +312,17 @@ export const JudgeBar: React.FC<Props> = ({
                       setDrawerOpen(false);
                     }}
                   >
-                    <IconKey size={14} />
-                    <span>Cài đặt Model & BYOK</span>
+                    <span>Cấu hình nâng cao</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn sm ${tab === "brief" ? "primary" : ""}`}
+                    onClick={() => {
+                      onSelectTab("brief");
+                      setDrawerOpen(false);
+                    }}
+                  >
+                    <span>Bảng Search Brief</span>
                   </button>
                 </div>
               </section>

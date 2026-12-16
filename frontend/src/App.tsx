@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { BriefPanel } from "./components/BriefPanel";
-import { BriefSidebar } from "./components/BriefSidebar";
 import { ChatItem, ChatPanel } from "./components/ChatPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { JudgeBar, TabId } from "./components/JudgeBar";
@@ -187,30 +186,21 @@ export const App: React.FC = () => {
 
       <main className={`workspace ${tab === "chat" ? "workspace-chat" : ""}`}>
         {tab === "chat" && (
-          <div className="chat-split">
-            <ChatPanel
-              sessionId={sessionId}
-              items={chatItems}
-              scenarioGuide={scenarioGuide}
-              onDismissScenarioGuide={() => setScenarioGuide(null)}
-              onOpenHistory={() => setTab("history")}
-              onAppendItems={(next, newSid) => {
-                setSessionId(newSid);
-                setChatItems((prev) => [...prev, ...next]);
-              }}
-              onUpdateActionCard={handleUpdateActionCard}
-              onAfterTurn={refreshHealth}
-              onToast={showToast}
-            />
-            <BriefSidebar
-              health={health}
-              refreshSignal={refreshSignal}
-              onOpenFullBrief={() => setTab("brief")}
-              onOpenHistory={() => setTab("history")}
-              onOpenPlan={() => setTab("plan")}
-              onToast={showToast}
-            />
-          </div>
+          <ChatPanel
+            sessionId={sessionId}
+            items={chatItems}
+            refreshSignal={refreshSignal}
+            scenarioGuide={scenarioGuide}
+            onDismissScenarioGuide={() => setScenarioGuide(null)}
+            onOpenMyProfile={() => setTab("history")}
+            onAppendItems={(next, newSid) => {
+              setSessionId(newSid);
+              setChatItems((prev) => [...prev, ...next]);
+            }}
+            onUpdateActionCard={handleUpdateActionCard}
+            onAfterTurn={refreshHealth}
+            onToast={showToast}
+          />
         )}
         {tab === "brief" && <BriefPanel refreshSignal={refreshSignal} onToast={showToast} />}
         {tab === "history" && (

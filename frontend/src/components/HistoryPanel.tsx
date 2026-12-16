@@ -9,19 +9,19 @@ import {
   ListingDTO,
 } from "../types";
 import {
-  IconAlert,
   IconArrowRight,
   IconBookmark,
   IconCalendar,
   IconCheck,
   IconClock,
+  IconEdit,
   IconHistory,
-  IconMail,
   IconMapPin,
   IconPlay,
   IconSliders,
   IconTrash,
   IconUser,
+  IconX,
 } from "./Icons";
 
 interface Props {
@@ -34,17 +34,10 @@ interface Props {
   onToast: (msg: string, isError?: boolean) => void;
 }
 
-type InnerTab = "sessions" | "listings" | "actions" | "brief_history";
-
-const STAGE_LABELS: Record<string, string> = {
-  explore: "Đang tìm hiểu",
-  shortlist: "Đã chọn lọc",
-  contact: "Hẹn xem nhà",
-  negotiate: "Trao đổi giá",
-  deposit: "Đặt cọc",
-};
+type InnerTab = "saved" | "sessions" | "bookings";
 
 const PRESET_USER_IDS = ["R001", "R002", "R003", "R004", "R005"];
+const PET_LABELS: Record<string, string> = { cat: "Mèo", dog: "Chó" };
 
 export const HistoryPanel: React.FC<Props> = ({
   refreshSignal,
@@ -58,13 +51,13 @@ export const HistoryPanel: React.FC<Props> = ({
   const [users, setUsers] = useState<HistoryUserSummary[]>([]);
   const [scenarios, setScenarios] = useState<HistoryScenario[]>([]);
   const [overview, setOverview] = useState<HistoryOverview | null>(null);
-  const [innerTab, setInnerTab] = useState<InnerTab>("sessions");
+  const [innerTab, setInnerTab] = useState<InnerTab>("saved");
   const [labOpen, setLabOpen] = useState(false);
+  const [editingField, setEditingField] = useState<string | null>(null);
+  const [editVal, setEditVal] = useState("");
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [sessionMessages, setSessionMessages] = useState<HistorySessionMessage[]>([]);
-  const [loadingSession, setLoadingSession] = useState(false);
   const [busyScenarioId, setBusyScenarioId] = useState<string | null>(null);
-  const [customUserInput, setCustomUserInput] = useState("");
   const [busyAction, setBusyAction] = useState(false);
 
   const loadAll = useCallback(async () => {
@@ -97,7 +90,6 @@ export const HistoryPanel: React.FC<Props> = ({
       return;
     }
     let cancelled = false;
-    setLoadingSession(true);
     api
       .getHistorySession(selectedSessionId)
       .then((res) => {
@@ -105,26 +97,83 @@ export const HistoryPanel: React.FC<Props> = ({
       })
       .catch(() => {
         if (!cancelled) setSessionMessages([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSession(false);
       });
     return () => {
       cancelled = true;
     };
   }, [selectedSessionId, refreshSignal]);
 
+  const formatCrit = (field: string, val: any): string => {
+    if (val === null || val === undefined) return "Chưa đặt";
+    if (field === "budget_max_vnd" || field === "budget_min_vnd") return formatVnd(val);
+    if (field === "bedrooms") return Number(val) === 0 ? "Studio" : `${val} phòng ngủ`;
+    if (field === "size_min_m2") return `Từ ${val} m²`;
+    if (field === "pets" && Array.isArray(val)) return val.map((p) => PET_LABELS[p] || p).join(", ");
+    if (Array.isArray(val)) return val.join(", ");
+    if (typeof val === "object" && val.name) return val.name;
+    return String(val);
+  };
+
+  const startEdit = (field: string, curVal: any) => {
+    setEditingField(field);
+    if (Array.isArray(curVal)) setEditVal(curVal.join(", "));
+    else if (typeof curVal === "object" && curVal?.id) setEditVal(curVal.id);
+    else setEditVal(curVal != null ? String(curVal) : "");
+  };
+
+  const saveCriterion = async (field: string) => {
+    try {
+      let parsed: any = editVal.trim();
+      if (field === "areas" || field === "pets") {
+        parsed = parsed
+          .split(",")
+          .map((s: string) => s.trim())
+          .filter(Boolean);
+      } else if (["budget_max_vnd", "budget_min_vnd", "bedrooms", "size_min_m2"].includes(field)) {
+        const num = Number(parsed.replace(/[.,\s]/g, ""));
+        if (Number.isNaN(num)) throw new Error("Vui lòng nhập số hợp lệ.");
+        parsed = num;
+      }
+      await api.patchBriefCriterion(field, parsed);
+      setEditingField(null);
+      await onRefreshHealth();
+      await loadAll();
+      onToast("Đã cập nhật tiêu chí.");
+    } catch (e: any) {
+      onToast(e.message, true);
+    }
+  };
+
+  const deleteCriterion = async (field: string) => {
+    try {
+      await api.deleteBriefCriterion(field);
+      await onRefreshHealth();
+      await loadAll();
+      onToast("Đã bỏ tiêu chí.");
+    } catch (e: any) {
+      onToast(e.message, true);
+    }
+  };
+
+  const confirmCriterion = async (field: string) => {
+    try {
+      await api.confirmBriefCriterion(field);
+      await onRefreshHealth();
+      await loadAll();
+      onToast("Đã xác nhận tiêu chí.");
+    } catch (e: any) {
+      onToast(e.message, true);
+    }
+  };
+
   const handleSwitchUser = async (uid: string) => {
-    const clean = uid.trim();
-    if (!clean) return;
     setBusyAction(true);
     try {
-      await api.setRole("renter", clean);
+      await api.setRole("renter", uid);
       setSelectedSessionId(null);
       await onRefreshHealth();
       await loadAll();
-      setCustomUserInput("");
-      onToast(`Đã chuyển sang tài khoản ${clean}.`);
+      onToast(`Đã chuyển sang hồ sơ ${uid}.`);
     } catch (e: any) {
       onToast(e.message, true);
     } finally {
@@ -135,15 +184,11 @@ export const HistoryPanel: React.FC<Props> = ({
   const handleShiftClock = async (days: number) => {
     setBusyAction(true);
     try {
-      const res = await api.shiftClock(days);
-      const ns = await api.newSession();
+      await api.shiftClock(days);
+      await api.newSession();
       await onRefreshHealth();
       await loadAll();
-      const staleNote =
-        ns.staled_fields && ns.staled_fields.length > 0
-          ? ` (${ns.staled_fields.length} tiêu chí chuyển sang cần xác nhận lại)`
-          : "";
-      onToast(`Đã tua thời gian +${days} ngày tới ${res.now_vn.slice(0, 16).replace("T", " ")}${staleNote}`);
+      onToast(`Đã tua thời gian +${days} ngày.`);
     } catch (e: any) {
       onToast(e.message, true);
     } finally {
@@ -167,10 +212,8 @@ export const HistoryPanel: React.FC<Props> = ({
         });
       } else {
         setInnerTab("sessions");
-        if (res.past_session_ids?.[0]) {
-          setSelectedSessionId(res.past_session_ids[0]);
-        }
-        onToast(res.note);
+        if (res.past_session_ids?.[0]) setSelectedSessionId(res.past_session_ids[0]);
+        onToast("Đã nạp dữ liệu mẫu.");
       }
     } catch (e: any) {
       onToast(e.message, true);
@@ -179,273 +222,262 @@ export const HistoryPanel: React.FC<Props> = ({
     }
   };
 
-  const handleDeleteSession = async (sid: string) => {
-    try {
-      await api.deleteHistorySession(sid);
-      if (selectedSessionId === sid) setSelectedSessionId(null);
-      await loadAll();
-      onToast("Đã xóa cuộc trò chuyện.");
-    } catch (e: any) {
-      onToast(e.message, true);
-    }
-  };
-
   const handleToggleShortlist = async (listingId: string) => {
     try {
       const res = await api.toggleShortlist(listingId, overview?.user_id);
       await onRefreshHealth();
       await loadAll();
-      onToast(res.in_shortlist ? "Đã lưu căn hộ vào danh sách yêu thích." : "Đã bỏ lưu căn hộ.");
+      onToast(res.in_shortlist ? "Đã lưu căn hộ." : "Đã bỏ lưu.");
     } catch (e: any) {
       onToast(e.message, true);
     }
-  };
-
-  const handleClearSeen = async () => {
-    try {
-      await api.clearSeenHistory(overview?.user_id);
-      await onRefreshHealth();
-      await loadAll();
-      onToast("Đã làm mới lịch sử căn đã xem.");
-    } catch (e: any) {
-      onToast(e.message, true);
-    }
-  };
-
-  const formatBriefVal = (field: string, val: any): string => {
-    if (val === null || val === undefined) return "—";
-    if (field === "budget_max_vnd" || field === "budget_min_vnd") return formatVnd(val);
-    if (field === "bedrooms") return Number(val) === 0 ? "Studio" : `${val} phòng ngủ`;
-    if (field === "size_min_m2") return `Từ ${val}m²`;
-    if (Array.isArray(val)) return val.join(", ");
-    if (typeof val === "object" && val.name) return val.name;
-    return String(val);
   };
 
   const activeUserId = overview?.user_id || "R001";
   const allUserIds = Array.from(new Set([...PRESET_USER_IDS, ...users.map((u) => u.user_id)]));
-  const userMap = new Map(users.map((u) => [u.user_id, u]));
   const shortlistSet = new Set(overview?.memory.shortlist || []);
-  const contactedSet = new Set(overview?.memory.contacted_ids || []);
-  const selectedSession = overview?.sessions.find((s) => s.session_id === selectedSessionId) || null;
   const fieldLabels = overview?.field_labels || {};
+  const criteriaEntries = Object.entries(overview?.memory.brief?.criteria || {}) as [string, any][];
+  const primaryFields = ["areas", "budget_max_vnd", "bedrooms", "pets", "commute_place", "size_min_m2"];
+  const visibleCriteria = criteriaEntries.filter(
+    ([f, c]) => primaryFields.includes(f) || c.status !== "missing"
+  );
+  const selectedSession = overview?.sessions.find((s) => s.session_id === selectedSessionId) || null;
 
-  const renderListingMiniCard = (item: ListingDTO, badgeLabel?: string) => {
-    const inShort = shortlistSet.has(item.id);
-    const contacted = contactedSet.has(item.id);
+  const renderApartmentRow = (item: ListingDTO) => {
+    const isSaved = shortlistSet.has(item.id);
     return (
-      <div key={item.id} className="hist-listing-card">
-        <div className="hist-listing-top">
-          <div className="hist-listing-badges">
-            <span className="tag neutral">{item.area}</span>
-            {badgeLabel && <span className="tag confirmed">{badgeLabel}</span>}
-            {contacted && <span className="tag inferred">Đã liên hệ</span>}
-          </div>
-          <strong style={{ color: "var(--accent)" }}>{formatVnd(item.price_vnd)}</strong>
+      <div key={item.id} className="clean-listing-row">
+        <div className="clean-listing-head">
+          <h4 className="clean-listing-title">{item.title}</h4>
+          <strong className="clean-listing-price">
+            {formatVnd(item.price_vnd)}
+            <span>/tháng</span>
+          </strong>
         </div>
-        <div className="hist-listing-title">{item.title}</div>
-        {item.address_hint && (
-          <div className="listing-address-line" style={{ fontSize: 12 }}>
-            <IconMapPin size={12} />
-            <span>{item.address_hint}</span>
-          </div>
-        )}
-        <div className="hist-listing-meta">
-          <span>{item.bedrooms === 0 ? "Studio" : `${item.bedrooms} phòng ngủ`}</span>
-          <span>·</span>
-          <span>{Math.round(item.size_m2)} m²</span>
-          <span>·</span>
-          <span className="mono">{item.contact.phone}</span>
+        <div className="clean-listing-addr">
+          <IconMapPin size={13} />
+          <span>{item.address_hint || item.area}</span>
         </div>
-        <div className="hist-listing-actions">
-          <button
-            type="button"
-            className={`btn xs ${inShort ? "subtle" : "ghost"}`}
-            onClick={() => handleToggleShortlist(item.id)}
-          >
-            <IconBookmark size={12} />
-            <span>{inShort ? "Đã lưu" : "Lưu tin"}</span>
-          </button>
-          <button type="button" className="btn ghost xs" onClick={() => onAskListingInChat(item.id)}>
-            <span>Hỏi tiếp</span>
-            <IconArrowRight size={11} />
-          </button>
+        <div className="clean-listing-foot">
+          <div className="clean-listing-specs">
+            <span>{item.bedrooms === 0 ? "Studio" : `${item.bedrooms}PN`}</span>
+            <span>·</span>
+            <span>{Math.round(item.size_m2)} m²</span>
+          </div>
+          <div className="row-actions">
+            <button
+              type="button"
+              className={`btn xs ${isSaved ? "subtle" : "ghost"}`}
+              onClick={() => handleToggleShortlist(item.id)}
+            >
+              <IconBookmark size={12} />
+              <span>{isSaved ? "Đã lưu" : "Lưu"}</span>
+            </button>
+            <button
+              type="button"
+              className="btn ghost xs"
+              onClick={() => onAskListingInChat(item.id)}
+            >
+              <span>Xem & hỏi</span>
+              <IconArrowRight size={11} />
+            </button>
+          </div>
         </div>
       </div>
     );
   };
 
   return (
-    <div className="page-shell">
+    <div className="page-shell page-narrow">
       <header className="page-header">
         <div>
-          <p className="page-kicker">HOẠT ĐỘNG CÁ NHÂN</p>
-          <h1 className="page-title">Lịch sử tìm nhà & Căn hộ đã lưu</h1>
+          <h1 className="page-title">Hồ sơ tìm nhà của tôi</h1>
           <p className="page-desc">
-            Xem lại các cuộc trò chuyện trước, danh sách căn hộ yêu thích và lịch hẹn xem nhà của bạn.
+            Tiêu chí đang lưu, căn hộ yêu thích, lịch hẹn xem nhà và các cuộc trò chuyện trước.
           </p>
         </div>
-        <div className="page-header-actions">
-          <button
-            type="button"
-            className={`btn sm ${labOpen ? "primary" : "ghost"}`}
-            onClick={() => setLabOpen((v) => !v)}
-          >
-            <IconSliders size={13} />
-            <span>{labOpen ? "Đóng dữ liệu mẫu" : "Dữ liệu lịch sử mẫu"}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className={`btn sm ${labOpen ? "primary" : "ghost"}`}
+          onClick={() => setLabOpen((v) => !v)}
+        >
+          <IconSliders size={13} />
+          <span>{labOpen ? "Ẩn kịch bản mẫu" : "Kịch bản mẫu"}</span>
+        </button>
       </header>
 
-      {/* Collapsible Scenario & Multi-User Testing Lab */}
       {labOpen && (
         <section className="lab-collapsible">
           <div className="lab-collapsible-body">
-            <div>
-              <div className="section-head">
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 14 }}>Chuyển tài khoản người thuê & Giả lập thời gian</h3>
-                  <p className="section-sub">
-                    Kiểm chứng mỗi người dùng có bộ nhớ độc lập, hoặc tua +31 ngày để kiểm tra tiêu chí cũ hết hạn.
-                  </p>
-                </div>
-                <div className="row-actions">
-                  <button type="button" className="btn xs" disabled={busyAction} onClick={() => handleShiftClock(7)}>
-                    <IconClock size={12} /> +7 ngày
+            <div className="section-head">
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                <span className="cell-sub" style={{ marginRight: 4 }}>Đổi người dùng:</span>
+                {allUserIds.map((uid) => (
+                  <button
+                    key={uid}
+                    type="button"
+                    className={`btn xs ${uid === activeUserId ? "primary" : ""}`}
+                    disabled={busyAction}
+                    onClick={() => handleSwitchUser(uid)}
+                  >
+                    <IconUser size={11} /> {uid}
                   </button>
-                  <button type="button" className="btn xs" disabled={busyAction} onClick={() => handleShiftClock(31)}>
-                    <IconClock size={12} /> +31 ngày (hết hạn TTL)
-                  </button>
-                  <div className="inline-control" style={{ maxWidth: 185 }}>
-                    <input
-                      value={customUserInput}
-                      onChange={(e) => setCustomUserInput(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleSwitchUser(customUserInput)}
-                      placeholder="User khác (R009)"
-                    />
-                    <button
-                      type="button"
-                      className="btn xs"
-                      disabled={!customUserInput.trim() || busyAction}
-                      onClick={() => handleSwitchUser(customUserInput)}
-                    >
-                      Đổi
-                    </button>
-                  </div>
-                </div>
+                ))}
               </div>
-
-              <div className="user-pill-grid">
-                {allUserIds.map((uid) => {
-                  const u = userMap.get(uid);
-                  const isActive = uid === activeUserId;
-                  return (
-                    <button
-                      key={uid}
-                      type="button"
-                      className={`user-profile-pill ${isActive ? "active" : ""}`}
-                      disabled={busyAction}
-                      onClick={() => handleSwitchUser(uid)}
-                    >
-                      <div className="user-pill-top">
-                        <span className="user-pill-id mono">
-                          <IconUser size={13} />
-                          {uid}
-                        </span>
-                        {u && u.stale_count > 0 && <span className="tag stale">{u.stale_count} quá hạn</span>}
-                        {u && u.conflicts_count > 0 && <span className="tag danger">{u.conflicts_count} mâu thuẫn</span>}
-                      </div>
-                      <div className="user-pill-meta">
-                        <span>{u?.sessions_count ?? 0} phiên</span>
-                        <span>·</span>
-                        <span>{u?.seen_count ?? 0} đã xem</span>
-                        <span>·</span>
-                        <span>{u?.bookings_count ?? 0} lịch hẹn</span>
-                      </div>
-                    </button>
-                  );
-                })}
+              <div className="row-actions">
+                <button type="button" className="btn xs" disabled={busyAction} onClick={() => handleShiftClock(31)}>
+                  <IconClock size={12} /> Tua +31 ngày
+                </button>
               </div>
             </div>
 
-            <div style={{ borderTop: "1px solid var(--border)", paddingTop: 14 }}>
-              <h3 style={{ margin: "0 0 4px", fontSize: 14 }}>Nạp nhanh 6 kịch bản lịch sử người dùng</h3>
-              <p className="section-sub">
-                Tự động tạo lịch sử hội thoại nhiều phiên, căn đã xem, lịch hẹn và các tình huống thực tế để trải nghiệm ngay.
-              </p>
-              <div className="scenario-grid">
-                {scenarios.map((sc) => {
-                  const isBusy = busyScenarioId === sc.id;
-                  return (
-                    <article key={sc.id} className="scenario-card" style={{ background: "var(--surface)" }}>
-                      <div className="scenario-head">
-                        <span className="rank-pill is-top">{sc.code}</span>
-                        <span className="tag neutral">{sc.target_user_id}</span>
-                      </div>
-                      <h4 className="scenario-title">{sc.title}</h4>
-                      <p className="scenario-desc">{sc.summary}</p>
-                      <ul className="scenario-checks">
-                        {sc.what_it_tests.map((line, idx) => (
-                          <li key={idx}>
-                            <IconCheck size={12} />
-                            <span>{line}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      <div className="scenario-actions">
-                        <button
-                          type="button"
-                          className="btn primary sm"
-                          disabled={busyScenarioId !== null}
-                          onClick={() => handleLoadScenario(sc, true)}
-                        >
-                          <IconPlay size={12} />
-                          <span>{isBusy ? "Đang nạp..." : "Nạp & Mở Chat"}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn ghost sm"
-                          disabled={busyScenarioId !== null}
-                          onClick={() => handleLoadScenario(sc, false)}
-                        >
-                          Nạp & Xem tại đây
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+            <div className="scenario-grid">
+              {scenarios.map((sc) => (
+                <article key={sc.id} className="scenario-card" style={{ background: "var(--surface)" }}>
+                  <div className="scenario-head">
+                    <span className="rank-pill is-top">{sc.code}</span>
+                    <span className="tag neutral">{sc.target_user_id}</span>
+                  </div>
+                  <h4 className="scenario-title">{sc.title}</h4>
+                  <p className="scenario-desc">{sc.summary}</p>
+                  <div className="scenario-actions">
+                    <button
+                      type="button"
+                      className="btn primary xs"
+                      disabled={busyScenarioId !== null}
+                      onClick={() => handleLoadScenario(sc, true)}
+                    >
+                      <IconPlay size={11} />
+                      <span>{busyScenarioId === sc.id ? "Đang nạp..." : "Thử trong Chat"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost xs"
+                      disabled={busyScenarioId !== null}
+                      onClick={() => handleLoadScenario(sc, false)}
+                    >
+                      Nạp dữ liệu
+                    </button>
+                  </div>
+                </article>
+              ))}
             </div>
           </div>
         </section>
       )}
 
-      {/* Clean Summary Strip */}
-      {overview && (
-        <div className="stats-strip">
-          <div className="stat-cell">
-            <span className="stat-label">Cuộc trò chuyện</span>
-            <strong className="stat-val">{overview.stats.sessions_count} phiên</strong>
-          </div>
-          <div className="stat-cell">
-            <span className="stat-label">Căn hộ đã lưu / đã xem</span>
-            <strong className="stat-val">
-              {overview.stats.shortlist_count} đã lưu · {overview.stats.seen_count} đã xem
-            </strong>
-          </div>
-          <div className="stat-cell">
-            <span className="stat-label">Lịch hẹn & Liên hệ</span>
-            <strong className="stat-val">
-              {overview.stats.bookings_count} lịch hẹn · {overview.stats.outbox_count} tin nhắn
-            </strong>
-          </div>
+      {/* Simple 2-Column Criteria Grid (Replaces 6-column table) */}
+      <section className="panel-surface">
+        <div className="section-head" style={{ marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 15 }}>Tiêu chí tìm nhà</h2>
+          {overview && overview.stats.confirmed_count + overview.stats.inferred_count + overview.stats.stale_count > 0 && (
+            <button
+              type="button"
+              className="link-btn"
+              onClick={async () => {
+                await api.clearBrief();
+                await onRefreshHealth();
+                await loadAll();
+                onToast("Đã xóa toàn bộ tiêu chí.");
+              }}
+            >
+              Đặt lại tất cả
+            </button>
+          )}
         </div>
-      )}
 
-      {/* Main Personal History Explorer */}
+        <div className="criteria-simple-grid">
+          {visibleCriteria.map(([field, crit]) => {
+            const isSet = crit.status !== "missing" && crit.value != null;
+            return (
+              <div key={field} className={`criteria-simple-item ${isSet ? "has-val" : ""}`}>
+                <div className="criteria-simple-top">
+                  <span className="criteria-simple-label">{fieldLabels[field] || field}</span>
+                  <div className="criteria-simple-actions">
+                    {crit.status === "stale" && <span className="tag warn">Cần xem lại</span>}
+                    {crit.status === "inferred" && <span className="tag inferred">Gợi ý</span>}
+                    {(crit.status === "stale" || crit.status === "inferred") && (
+                      <button
+                        type="button"
+                        className="icon-tiny"
+                        title="Xác nhận giữ"
+                        onClick={() => confirmCriterion(field)}
+                      >
+                        <IconCheck size={12} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-tiny"
+                      title="Chỉnh sửa"
+                      onClick={() => startEdit(field, crit.value)}
+                    >
+                      <IconEdit size={12} />
+                    </button>
+                    {isSet && (
+                      <button
+                        type="button"
+                        className="icon-tiny"
+                        title="Bỏ tiêu chí"
+                        onClick={() => deleteCriterion(field)}
+                      >
+                        <IconX size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {editingField === field ? (
+                  <div className="inline-edit-row" style={{ marginTop: 6 }}>
+                    <input
+                      value={editVal}
+                      onChange={(e) => setEditVal(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveCriterion(field);
+                        if (e.key === "Escape") setEditingField(null);
+                      }}
+                      autoFocus
+                    />
+                    <button type="button" className="btn primary xs" onClick={() => saveCriterion(field)}>
+                      Lưu
+                    </button>
+                  </div>
+                ) : (
+                  <div className={`criteria-simple-val ${!isSet ? "muted-text" : ""}`}>
+                    {formatCrit(field, crit.value)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Clean 3-Tab Personal Activity */}
       {overview && (
         <section className="panel-surface">
-          <div className="history-subnav" role="tablist" aria-label="Danh mục lịch sử">
+          <div className="history-subnav" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={innerTab === "saved"}
+              className={`subtab-btn ${innerTab === "saved" ? "active" : ""}`}
+              onClick={() => setInnerTab("saved")}
+            >
+              <IconBookmark size={14} />
+              <span>Căn đã lưu & đã xem ({overview.stats.seen_count})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={innerTab === "bookings"}
+              className={`subtab-btn ${innerTab === "bookings" ? "active" : ""}`}
+              onClick={() => setInnerTab("bookings")}
+            >
+              <IconCalendar size={14} />
+              <span>Lịch hẹn xem nhà ({overview.bookings.length})</span>
+            </button>
             <button
               type="button"
               role="tab"
@@ -456,122 +488,125 @@ export const HistoryPanel: React.FC<Props> = ({
               <IconHistory size={14} />
               <span>Trò chuyện trước ({overview.sessions.length})</span>
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={innerTab === "listings"}
-              className={`subtab-btn ${innerTab === "listings" ? "active" : ""}`}
-              onClick={() => setInnerTab("listings")}
-            >
-              <IconBookmark size={14} />
-              <span>Căn đã lưu & đã xem ({overview.stats.seen_count})</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={innerTab === "actions"}
-              className={`subtab-btn ${innerTab === "actions" ? "active" : ""}`}
-              onClick={() => setInnerTab("actions")}
-            >
-              <IconCalendar size={14} />
-              <span>Lịch hẹn xem nhà ({overview.stats.bookings_count + overview.stats.outbox_count})</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={innerTab === "brief_history"}
-              className={`subtab-btn ${innerTab === "brief_history" ? "active" : ""}`}
-              onClick={() => setInnerTab("brief_history")}
-            >
-              <IconClock size={14} />
-              <span>Lịch sử đổi tiêu chí ({overview.brief_history.length})</span>
-            </button>
           </div>
+
+          {innerTab === "saved" && (
+            <div className="clean-listing-stack">
+              {overview.memory.shortlist_listings.length === 0 &&
+              overview.memory.seen_listings.length === 0 ? (
+                <div className="empty-hint">Chưa có căn hộ nào đã lưu hoặc đã xem.</div>
+              ) : (
+                <>
+                  {overview.memory.shortlist_listings.map(renderApartmentRow)}
+                  {overview.memory.seen_listings
+                    .filter((x) => !shortlistSet.has(x.id))
+                    .map(renderApartmentRow)}
+                </>
+              )}
+            </div>
+          )}
+
+          {innerTab === "bookings" && (
+            <div className="clean-listing-stack">
+              {overview.bookings.length === 0 ? (
+                <div className="empty-hint">Bạn chưa có lịch hẹn xem nhà nào.</div>
+              ) : (
+                overview.bookings.map((b) => (
+                  <div key={b.id} className="clean-listing-row">
+                    <div className="clean-listing-head">
+                      <h4 className="clean-listing-title">{b.listing_title}</h4>
+                      <span className="tag confirmed">{formatSlotShort(b.slot)}</span>
+                    </div>
+                    <div className="clean-listing-specs">
+                      <span>{b.listing_area}</span>
+                      {b.price_vnd ? (
+                        <>
+                          <span>·</span>
+                          <span>{formatVnd(b.price_vnd)}/tháng</span>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
 
           {innerTab === "sessions" && (
             <div className="sessions-split">
               <div className="sessions-list">
                 {overview.sessions.length === 0 ? (
-                  <div className="empty-hint">
-                    Chưa có cuộc trò chuyện nào. Bạn có thể bắt đầu tìm nhà hoặc bấm "Kịch bản mẫu & Đổi User" ở góc trên để nạp dữ liệu thử nghiệm.
-                  </div>
+                  <div className="empty-hint">Chưa có cuộc trò chuyện nào.</div>
                 ) : (
-                  overview.sessions.map((s, idx) => {
-                    const isSel = s.session_id === selectedSessionId;
-                    const isCurrent = s.session_id === activeSessionId;
-                    return (
-                      <div
-                        key={s.session_id}
-                        className={`session-row ${isSel ? "selected" : ""}`}
-                        onClick={() => setSelectedSessionId(s.session_id)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => e.key === "Enter" && setSelectedSessionId(s.session_id)}
-                      >
-                        <div className="session-row-top">
-                          <span className="session-id">
-                            {s.first_user_text ? s.first_user_text.slice(0, 42) : `Phiên trò chuyện #${overview.sessions.length - idx}`}
-                          </span>
-                          {isCurrent && <span className="tag confirmed">Đang mở</span>}
-                        </div>
-                        <div className="session-row-foot">
-                          <span>{STAGE_LABELS[s.stage] || s.stage} · {s.turn_count} lượt</span>
-                          <span>{s.updated_at.slice(0, 16).replace("T", " ")}</span>
-                        </div>
+                  overview.sessions.map((s, idx) => (
+                    <div
+                      key={s.session_id}
+                      className={`session-row ${s.session_id === selectedSessionId ? "selected" : ""}`}
+                      onClick={() => setSelectedSessionId(s.session_id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => e.key === "Enter" && setSelectedSessionId(s.session_id)}
+                    >
+                      <div className="session-row-top">
+                        <span className="session-id">
+                          {s.first_user_text
+                            ? s.first_user_text.slice(0, 44)
+                            : `Cuộc trò chuyện #${overview.sessions.length - idx}`}
+                        </span>
+                        {s.session_id === activeSessionId && (
+                          <span className="tag confirmed">Hiện tại</span>
+                        )}
                       </div>
-                    );
-                  })
+                      <div className="session-row-foot">
+                        <span>{s.turn_count} lượt trao đổi</span>
+                        <span>{s.updated_at.slice(0, 16).replace("T", " ")}</span>
+                      </div>
+                    </div>
+                  ))
                 )}
               </div>
 
               <div className="session-transcript-pane">
                 {!selectedSession ? (
-                  <div className="empty-hint">Chọn một cuộc trò chuyện bên trái để đọc lại hoặc tiếp tục trao đổi.</div>
+                  <div className="empty-hint">Chọn một cuộc trò chuyện để xem lại.</div>
                 ) : (
                   <>
                     <div className="transcript-head">
-                      <div>
-                        <div className="transcript-title">
-                          {selectedSession.first_user_text || "Phiên trò chuyện mới"}
-                        </div>
-                        <div className="cell-sub">
-                          {STAGE_LABELS[selectedSession.stage] || selectedSession.stage} · Cập nhật{" "}
-                          {selectedSession.updated_at.slice(0, 16).replace("T", " ")}
-                        </div>
+                      <div className="transcript-title">
+                        {selectedSession.first_user_text || "Phiên trò chuyện mới"}
                       </div>
                       <div className="row-actions">
                         <button
                           type="button"
-                          className="btn primary sm"
+                          className="btn primary xs"
                           onClick={() => onResumeSession(selectedSession.session_id, selectedSession.user_id)}
                         >
-                          <IconPlay size={12} />
-                          <span>Tiếp tục cuộc trò chuyện</span>
+                          <IconPlay size={11} />
+                          <span>Tiếp tục</span>
                         </button>
                         <button
                           type="button"
-                          className="btn ghost sm"
-                          aria-label="Xóa cuộc trò chuyện"
-                          onClick={() => handleDeleteSession(selectedSession.session_id)}
+                          className="btn ghost xs"
+                          aria-label="Xóa"
+                          onClick={async () => {
+                            await api.deleteHistorySession(selectedSession.session_id);
+                            setSelectedSessionId(null);
+                            await loadAll();
+                          }}
                         >
-                          <IconTrash size={13} />
+                          <IconTrash size={12} />
                         </button>
                       </div>
                     </div>
 
-                    {loadingSession ? (
-                      <div className="empty-hint">Đang tải nội dung...</div>
-                    ) : sessionMessages.length === 0 ? (
-                      <div className="empty-hint">
-                        Phiên mới chưa có tin nhắn. Bấm "Tiếp tục cuộc trò chuyện" để bắt đầu tìm nhà.
-                      </div>
+                    {sessionMessages.length === 0 ? (
+                      <div className="empty-hint">Chưa có tin nhắn trong cuộc trò chuyện này.</div>
                     ) : (
                       <div className="transcript-stream">
                         {sessionMessages.map((m) => (
                           <div key={m.id} className={`transcript-msg ${m.role}`}>
                             <div className="transcript-msg-meta">
                               <strong>{m.role === "user" ? "Bạn" : "GoFind"}</strong>
-                              <span className="cell-sub">{m.created_at.slice(11, 16)}</span>
                             </div>
                             <div className="transcript-msg-text">{m.text}</div>
                           </div>
@@ -581,148 +616,6 @@ export const HistoryPanel: React.FC<Props> = ({
                   </>
                 )}
               </div>
-            </div>
-          )}
-
-          {innerTab === "listings" && (
-            <div className="history-listings-wrap">
-              <div className="section-head">
-                <div>
-                  <h3 style={{ margin: 0 }}>Căn hộ đã lưu ({overview.memory.shortlist_listings.length}) & Đã xem ({overview.memory.seen_listings.length})</h3>
-                </div>
-                {overview.stats.seen_count > 0 && (
-                  <button type="button" className="btn ghost sm" onClick={handleClearSeen}>
-                    <IconTrash size={13} />
-                    <span>Làm mới danh sách đã xem</span>
-                  </button>
-                )}
-              </div>
-
-              {overview.memory.shortlist_listings.length > 0 && (
-                <div className="hist-group">
-                  <div className="hist-group-label">Căn hộ yêu thích đã lưu</div>
-                  <div className="hist-listing-grid">
-                    {overview.memory.shortlist_listings.map((item) => renderListingMiniCard(item, "Đã lưu"))}
-                  </div>
-                </div>
-              )}
-
-              <div className="hist-group">
-                <div className="hist-group-label">Căn hộ đã xem gần đây</div>
-                {overview.memory.seen_listings.length === 0 ? (
-                  <div className="empty-hint">Bạn chưa xem căn hộ nào.</div>
-                ) : (
-                  <div className="hist-listing-grid">
-                    {overview.memory.seen_listings.map((item) => renderListingMiniCard(item))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {innerTab === "actions" && (
-            <div className="history-actions-wrap">
-              <div className="hist-group">
-                <div className="hist-group-label">
-                  <IconCalendar size={13} /> Lịch hẹn xem nhà ({overview.bookings.length})
-                </div>
-                {overview.bookings.length === 0 ? (
-                  <div className="empty-hint">Bạn chưa có lịch hẹn xem nhà nào.</div>
-                ) : (
-                  <div className="table-scroll">
-                    <table className="minimal-table">
-                      <thead>
-                        <tr>
-                          <th>Căn hộ</th>
-                          <th>Khu vực</th>
-                          <th>Thời gian hẹn</th>
-                          <th className="num">Giá thuê</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {overview.bookings.map((b) => (
-                          <tr key={b.id}>
-                            <td className="cell-primary">{b.listing_title}</td>
-                            <td>{b.listing_area}</td>
-                            <td>{formatSlotShort(b.slot)}</td>
-                            <td className="num">{b.price_vnd ? formatVnd(b.price_vnd) : "—"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              <div className="hist-group">
-                <div className="hist-group-label">
-                  <IconMail size={13} /> Tin nhắn đã gửi chủ nhà ({overview.outbox.length})
-                </div>
-                {overview.outbox.length === 0 ? (
-                  <div className="empty-hint">Bạn chưa gửi tin nhắn nào cho chủ nhà.</div>
-                ) : (
-                  <div className="outbox-list">
-                    {overview.outbox.map((o) => (
-                      <div key={o.id} className="outbox-item">
-                        <div className="outbox-head">
-                          <span className="cell-primary">
-                            Gửi {o.owner_name} — {o.listing_title}
-                          </span>
-                          <span className="cell-sub">{o.sent_at.slice(0, 16).replace("T", " ")}</span>
-                        </div>
-                        <p className="outbox-text">{o.message_text}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {innerTab === "brief_history" && (
-            <div className="history-brief-wrap">
-              {overview.memory.brief?.conflicts?.length > 0 && (
-                <div className="alert-banner danger" style={{ marginBottom: 14 }}>
-                  <div className="alert-head">
-                    <IconAlert size={14} />
-                    <strong>Có tiêu chí đang chờ bạn xác nhận lại</strong>
-                  </div>
-                  {overview.memory.brief.conflicts.map((c: any, idx: number) => (
-                    <div key={idx} className="alert-line">
-                      {fieldLabels[c.field] || c.field}: Đã lưu{" "}
-                      <strong>{formatBriefVal(c.field, c.confirmed_value)}</strong> hay đổi sang{" "}
-                      <strong>{formatBriefVal(c.field, c.candidate_value)}</strong>?
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {overview.brief_history.length === 0 ? (
-                <div className="empty-hint">Chưa có lịch sử thay đổi tiêu chí tìm nhà.</div>
-              ) : (
-                <div className="table-scroll">
-                  <table className="minimal-table">
-                    <thead>
-                      <tr>
-                        <th>Thời điểm</th>
-                        <th>Tiêu chí</th>
-                        <th>Trước đó</th>
-                        <th>Cập nhật thành</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {overview.brief_history.map((h, idx) => (
-                        <tr key={idx}>
-                          <td className="cell-sub">{h.at.slice(0, 16).replace("T", " ")}</td>
-                          <td className="cell-primary">{fieldLabels[h.field] || h.field}</td>
-                          <td className="cell-sub">{formatBriefVal(h.field, h.old)}</td>
-                          <td className="cell-primary">{formatBriefVal(h.field, h.new)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
           )}
         </section>
