@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import OrderedDict
 from typing import Any
 
 from app.domain.security.masking import contains_unmasked_phone, mask_phones_in_text
@@ -38,12 +39,14 @@ class LLMGateway:
         meter: TokenMeter | None = None,
         live_provider: OpenAICompatProvider | None = None,
         mock_provider: MockProvider | None = None,
+        max_cache_entries: int = 256,
     ) -> None:
         self._db = database or default_db
         self._meter = meter or default_meter
         self._live = live_provider or default_live
         self._mock = mock_provider or default_mock
-        self._cache: dict[str, dict[str, Any]] = {}
+        self._max_cache_entries = max(16, int(max_cache_entries))
+        self._cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
     def clear_cache(self) -> None:
         self._cache.clear()
@@ -83,11 +86,18 @@ class LLMGateway:
         active_task_id = task_id or self._db.get_state("active_task_id", "T1")
         is_live = key_vault.is_live()
         provider = self._live if is_live else self._mock
-        active_model = (
-            model_override
-            or key_vault.get_public_status().get("model")
-            or "mock-deterministic"
-        )
+        pub_status = key_vault.get_public_status()
+        primary_model = str(pub_status.get("model") or "")
+        secondary_model = str(pub_status.get("secondary_model") or "").strip() or None
+
+        # 2-tier model routing: route 'composer' to secondary_model when configured in live mode
+        effective_override = model_override
+        using_auto_secondary = False
+        if effective_override is None and is_live and agent == "composer" and secondary_model:
+            effective_override = secondary_model
+            using_auto_secondary = True
+
+        active_model = effective_override or primary_model or "mock-deterministic"
 
         # App-level cache key includes model & mode so switching models never serves stale cache
         cache_key = hashlib.sha256(
@@ -99,6 +109,7 @@ class LLMGateway:
         ).hexdigest()
 
         if use_cache and cache_key in self._cache:
+            self._cache.move_to_end(cache_key)
             return {
                 "data": self._cache[cache_key],
                 "cache_hit": True,
@@ -114,6 +125,7 @@ class LLMGateway:
         retry_of: str | None = None
         cur_messages = list(safe_messages)
         cur_max_tokens = max_tokens
+        cur_override = effective_override
         call_ids: list[str] = []
         total_in = 0
         total_cached = 0
@@ -121,14 +133,30 @@ class LLMGateway:
         last_err: Exception | None = None
 
         while attempt <= max_retries:
-            res = await provider.chat_completion(
-                messages=cur_messages,
-                max_tokens=cur_max_tokens,
-                temperature=temperature,
-                json_mode=True,
-                model_override=model_override,
-                timeout_sec=timeout_sec,
-            )
+            try:
+                res = await provider.chat_completion(
+                    messages=cur_messages,
+                    max_tokens=cur_max_tokens,
+                    temperature=temperature,
+                    json_mode=True,
+                    model_override=cur_override,
+                    timeout_sec=timeout_sec,
+                )
+            except Exception:
+                if using_auto_secondary and cur_override is not None and primary_model:
+                    # Seamless fallback to primary model if secondary_model is unavailable
+                    cur_override = None
+                    using_auto_secondary = False
+                    res = await provider.chat_completion(
+                        messages=cur_messages,
+                        max_tokens=cur_max_tokens,
+                        temperature=temperature,
+                        json_mode=True,
+                        model_override=None,
+                        timeout_sec=timeout_sec,
+                    )
+                else:
+                    raise
             call_id = self._meter.record(
                 task_id=active_task_id,
                 session_id=session_id,
@@ -161,6 +189,9 @@ class LLMGateway:
                         raise ValueError(err_msg)
                 if use_cache:
                     self._cache[cache_key] = parsed
+                    self._cache.move_to_end(cache_key)
+                    while len(self._cache) > self._max_cache_entries:
+                        self._cache.popitem(last=False)
                 return {
                     "data": parsed,
                     "cache_hit": False,

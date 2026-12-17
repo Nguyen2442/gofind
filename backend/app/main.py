@@ -35,7 +35,7 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     application = FastAPI(
         title="GoFind AI Assistant",
-        version="1.2.0",
+        version="1.3.0",
         description="Clean Architecture AI Rental Assistant with deterministic safety gateways & extreme token efficiency.",
         lifespan=lifespan,
     )

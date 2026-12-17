@@ -32,6 +32,9 @@ export const ListingsPanel: React.FC<Props> = ({
   const [query, setQuery] = useState("");
   const [areaFilter, setAreaFilter] = useState("all");
   const [bedroomFilter, setBedroomFilter] = useState("all");
+  const [priceFilter, setPriceFilter] = useState("all");
+  const [petFilter, setPetFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<"featured" | "price_asc" | "price_desc" | "size_desc">("featured");
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [visibleCount, setVisibleCount] = useState(24);
 
@@ -49,13 +52,36 @@ export const ListingsPanel: React.FC<Props> = ({
     return Array.from(new Set(data.listings.map((l) => l.area))).sort();
   }, [data]);
 
+  const hasActiveFilters =
+    query.trim() !== "" ||
+    areaFilter !== "all" ||
+    bedroomFilter !== "all" ||
+    priceFilter !== "all" ||
+    petFilter !== "all";
+
+  const resetFilters = () => {
+    setQuery("");
+    setAreaFilter("all");
+    setBedroomFilter("all");
+    setPriceFilter("all");
+    setPetFilter("all");
+    setSortBy("featured");
+    setVisibleCount(24);
+  };
+
   const filtered = useMemo(() => {
     if (!data) return [];
     const q = query.trim().toLowerCase();
-    return data.listings.filter((l) => {
+    const list = data.listings.filter((l) => {
       if (viewMode === "cards" && (l.status !== "active" || !l.is_canonical)) return false;
       if (areaFilter !== "all" && l.area !== areaFilter) return false;
       if (bedroomFilter !== "all" && String(l.bedrooms) !== bedroomFilter) return false;
+      if (priceFilter === "under8" && l.price_vnd > 8_000_000) return false;
+      if (priceFilter === "8to12" && (l.price_vnd <= 8_000_000 || l.price_vnd > 12_000_000)) return false;
+      if (priceFilter === "12to18" && (l.price_vnd <= 12_000_000 || l.price_vnd > 18_000_000)) return false;
+      if (priceFilter === "over18" && l.price_vnd <= 18_000_000) return false;
+      if (petFilter === "cat" && l.pet_policy !== "cat_ok" && l.pet_policy !== "all_ok") return false;
+      if (petFilter === "dog" && l.pet_policy !== "dog_ok" && l.pet_policy !== "all_ok") return false;
       if (!q) return true;
       return (
         l.id.toLowerCase().includes(q) ||
@@ -66,7 +92,17 @@ export const ListingsPanel: React.FC<Props> = ({
         l.contact.name.toLowerCase().includes(q)
       );
     });
-  }, [data, query, areaFilter, bedroomFilter, viewMode]);
+    if (sortBy === "price_asc") {
+      return [...list].sort((a, b) => a.price_vnd - b.price_vnd);
+    }
+    if (sortBy === "price_desc") {
+      return [...list].sort((a, b) => b.price_vnd - a.price_vnd);
+    }
+    if (sortBy === "size_desc") {
+      return [...list].sort((a, b) => b.size_m2 - a.size_m2);
+    }
+    return list;
+  }, [data, query, areaFilter, bedroomFilter, priceFilter, petFilter, sortBy, viewMode]);
 
   const handleToggleSave = async (listingId: string) => {
     try {
@@ -154,8 +190,62 @@ export const ListingsPanel: React.FC<Props> = ({
             <option value="2">2 phòng ngủ</option>
             <option value="3">3 phòng ngủ</option>
           </select>
-          <span className="filter-count">{filtered.length} căn phù hợp</span>
+          <select
+            aria-label="Chọn mức giá"
+            value={priceFilter}
+            onChange={(e) => {
+              setPriceFilter(e.target.value);
+              setVisibleCount(24);
+            }}
+          >
+            <option value="all">Mọi mức giá</option>
+            <option value="under8">≤ 8 triệu/tháng</option>
+            <option value="8to12">8 – 12 triệu/tháng</option>
+            <option value="12to18">12 – 18 triệu/tháng</option>
+            <option value="over18">Trên 18 triệu/tháng</option>
+          </select>
+          <select
+            aria-label="Quy định thú cưng"
+            value={petFilter}
+            onChange={(e) => {
+              setPetFilter(e.target.value);
+              setVisibleCount(24);
+            }}
+          >
+            <option value="all">Thú cưng: Tất cả</option>
+            <option value="cat">Cho nuôi mèo</option>
+            <option value="dog">Cho nuôi chó</option>
+          </select>
+          <select
+            aria-label="Sắp xếp kết quả"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+          >
+            <option value="featured">Sắp xếp: Mới cập nhật</option>
+            <option value="price_asc">Giá thấp → cao</option>
+            <option value="price_desc">Giá cao → thấp</option>
+            <option value="size_desc">Diện tích lớn → nhỏ</option>
+          </select>
+          <span className="filter-count" style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+            {hasActiveFilters && (
+              <button type="button" className="link-btn" onClick={resetFilters}>
+                Xóa lọc
+              </button>
+            )}
+            <span>{filtered.length} căn phù hợp</span>
+          </span>
         </div>
+
+        {filtered.length === 0 && (
+          <div className="empty-inline" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+            <span>Không có căn hộ nào khớp tổ hợp bộ lọc hiện tại.</span>
+            {hasActiveFilters && (
+              <button type="button" className="btn xs" onClick={resetFilters}>
+                Đặt lại bộ lọc
+              </button>
+            )}
+          </div>
+        )}
 
         {viewMode === "cards" ? (
           <>

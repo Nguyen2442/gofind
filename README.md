@@ -8,7 +8,7 @@ Trợ lý AI tìm nhà thuê được xây dựng theo **Clean Architecture (Hex
 
 > **Hiệu năng token đo thực tế trên live `gemini-3.5-flash-lite`:**
 > - **T1 trọn 3 lượt:** **609 token** (`2 calls`, 0 retry) vs **10 656 token** của Baseline Naive 1-Shot (**giảm −94.3%, tiết kiệm 17.5×**).
-> - **Phiên mới `"Có căn nào mới không?"` / chọn slot / sửa thẻ / lặp truy vấn:** **0 token** (FastPath + App Cache).
+> - **Phiên mới `"Có căn nào mới không?"` / chào hỏi / tra lịch sử / chọn slot / xóa chip lọc / lặp truy vấn:** **0 token** (FastPath FP-1..FP-10 + Bounded LRU App Cache).
 > - **Hội thoại dài 10 lượt liên tiếp (T9):** trung bình **201.6 token/lượt**, input giữ ổn định **$O(1)$**.
 
 ---
@@ -65,8 +65,8 @@ Xem thêm mẫu tại [.env.example](.env.example) (file `.env` cục bộ đã 
 
 ```bash
 make up            # Build & khởi chạy Docker (chờ healthcheck xanh)
-make test-docker   # Chạy toàn bộ 142 test tự động bên trong Linux container
-make eval          # Chạy CLI đánh giá tự động T1–T5 & in bảng token (scripts/eval_runner.py)
+make test-docker   # Chạy toàn bộ 160+ test tự động bên trong Linux container
+make eval          # Chạy CLI đánh giá tự động T1–T5 + H1–H2 & in bảng token (scripts/eval_runner.py)
 make lint          # Kiểm tra TypeScript build + AST Clean Architecture + chống rò rỉ key
 make logs          # Xem log container (đã cài SecretRedactingFilter)
 make down          # Dừng container
@@ -92,40 +92,42 @@ gofind/
 │   │   ├── normalize/             #   Chuẩn hoá tiền, ngày VN, khu vực, địa điểm mốc
 │   │   ├── security/              #   Che SĐT VN, ẩn PII user, cách ly Prompt Injection
 │   │   └── services/              #   Brief State Machine, Dedupe, Geo, Rank, Slots, Clarify,
-│   │                              #   DAG Plan Compiler, Safe AST DSL, FastPath, ContextBuilder
+│   │                              #   DAG Plan Compiler, Safe AST DSL, FastPath, PropertyInsights
 │   ├── application/               # Tầng 2: Use Cases & Orchestration (0 FastAPI, 0 HTTP)
 │   │   ├── search_service.py      #   Lọc ràng buộc cứng xác định trên ListingRepositoryPort
+│   │   ├── history_scenarios.py   #   6 kịch bản Lịch sử User (H1–H6) sinh động từ DB thật
 │   │   └── turn_pipeline.py       #   TurnPipeline + Live DAG Executor + BudgetGuard
 │   ├── infrastructure/            # Tầng 3: Concrete Adapters (I/O, DB, HTTP, Secrets)
-│   │   ├── clock.py               #   VN Timezone Clock (hỗ trợ giả lập thời gian chấm bài)
-│   │   ├── persistence/           #   SQLite WAL DB, ListingRepo (masking), Stores, Audit
+│   │   ├── clock.py               #   VN Timezone Clock (hỗ trợ giả lập & dịch chuyển +N ngày)
+│   │   ├── persistence/           #   SQLite WAL DB, ListingRepo (masking + market peers), Stores, Audit
 │   │   ├── actions/               #   ActionGateway (cổng T2/T3 duy nhất) + Private Executors
 │   │   └── llm/                   #   KeyVault (RAM-only), Presets, OpenAICompatProvider (HTTP duy nhất),
-│   │                              #   TokenMeter (export log), LLMGateway (Cache + Scrubber + Repair)
+│   │                              #   TokenMeter (export log), LLMGateway (LRU Cache + 2-Tier Model + Scrubber)
 │   ├── interfaces/http/           # Tầng 4: Delivery Layer (FastAPI Routers & DI)
 │   │   ├── deps.py                #   Viewer resolution từ Judge state / headers
-│   │   └── routes/                #   chat, brief, actions, plans, settings, admin
+│   │   └── routes/                #   chat, brief, history, insights, actions, plans, settings, admin
 │   ├── container.py               # Explicit Composition Root (DI wiring)
 │   ├── config.py                  # Typed configuration
 │   └── main.py                    # Thin ASGI factory + Request-ID middleware + SPA mount
-├── frontend/                      # React 18 + TypeScript + Vite (Warm Editorial Minimalism, Responsive)
-├── scripts/eval_runner.py         # CLI evaluation & benchmark runner cho giám khảo
-├── .github/workflows/ci.yml       # CI pipeline (140 pytest + TS/Vite build + Docker build)
+├── frontend/                      # React 18 + TypeScript + Vite (Consumer PropTech UI, Trust Teal & Warm Gold)
+├── scripts/eval_runner.py         # CLI evaluation & benchmark runner (T1–T5 + H1–H2) cho giám khảo
+├── .github/workflows/ci.yml       # CI pipeline (160+ pytest + TS/Vite build + Docker build)
 ├── Makefile & run.sh              # 1-command deploy & dev workflow
-└── data/sample_listings.json      # 76 tin mẫu (13 quận, 14 mốc, tin trùng, giá cũ, SĐT, 6 injection)
+└── data/sample_listings.json      # 220 tin mẫu (18 quận/khu vực, 28 mốc, biểu phí thực tế, tin trùng, giá cũ, SĐT, 6 injection)
 ```
 
 ---
 
-## 4. Công cụ Giám khảo trên UI
+## 4. Giao diện Người dùng & Công cụ Giám khảo
 
-- **Header tinh gọn:** Trạng thái Model (`Kết nối Key` / `LIVE`), bộ đếm token trực tiếp theo Task, nút **`Phiên mới`** (giữ bộ nhớ Search Brief), và nút **`Công cụ`** mở **Evaluation Studio Drawer** chứa đầy đủ:
-  - **Nạp JSON** (`replace` / `append` + khôi phục 76 tin mẫu)
-  - **Vai trò xem** (`renter` / `guest` / `owner` + dropdown chọn `owner_id` kiểm tra che SĐT)
-  - **Giờ Việt Nam** (giả lập thời gian + nút `16/12/2026` & `Về giờ thật`)
-  - **Mã Task (`T1…`)** gắn vào mọi lần gọi LLM
-  - **Xuất Log JSON** chuẩn đánh giá (đã quét 0 key & 0 SĐT)
-  - **Reset toàn bộ** (có bước xác nhận an toàn, không xóa API Key đang giữ trong RAM)
+- **Trải nghiệm người dùng PropTech 3 mục tối giản (`Tìm nhà` · `Căn hộ` · `Của tôi`):**
+  - **`Tìm nhà`:** Chat tự nhiên + nhập giọng nói tiếng Việt (`vi-VN`), dải chip tiêu chí đang nhớ (bấm `×` cập nhật kết quả tức thì ở **0 token**), tối đa 1 câu hỏi làm rõ kèm nút chọn nhanh từ dữ liệu thật, và phiếu xác nhận đặt lịch/gửi tin có thể chỉnh sửa trực tiếp.
+  - **Chi tiết & So sánh 0-token:** Bấm vào bất kỳ căn hộ nào để mở **Ngăn Chi tiết & Máy tính Thực chi** (tự bóc tách giá điện/nước/quản lý/gửi xe/tiền cọc, so sánh trung vị giá cùng quận, 5 tiêu chí Minh bạch & Chống tin ảo, 3 địa điểm gần nhất, đặt lịch xem 1 chạm qua cổng xác nhận) hoặc chọn 2–4 căn mở **Ma trận So sánh đối đầu**.
+  - **`Căn hộ`:** Duyệt 220 căn hộ tại 18 quận/khu vực kèm bộ lọc khu vực, số phòng, mức giá, thú cưng và sắp xếp.
+  - **`Của tôi`:** Xem/sửa/xóa từng tiêu chí AI đang nhớ, lịch hẹn xem nhà, tin nhắn đã gửi, căn hộ yêu thích, cùng **Phòng thí nghiệm Lịch sử User (`H1–H6`)** và tua thời gian `+35 ngày` kiểm thử tiêu chí quá hạn.
+- **Ngăn `Cài đặt` (Công cụ Giám khảo & Kết nối Model):**
+  - **Kết nối API Key (BYOK):** Tự nhận diện nhà cung cấp từ tiền tố key, hỗ trợ `secondary_model` 2-tier cho Composer, kiểm tra kết nối 0 token.
+  - **Nạp JSON** (`replace` / `append` + khôi phục 220 tin mẫu), **Đổi vai xem** (`renter` / `guest` / `owner` kiểm tra che SĐT), **Giả lập Giờ Việt Nam**, **Mã Task (`T1…`)**, **Xuất Log JSON** chuẩn đánh giá (0 key & 0 SĐT), và **Reset toàn bộ**.
 
 ---
 

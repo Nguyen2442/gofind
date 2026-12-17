@@ -88,6 +88,7 @@ export const ChatPanel: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [briefChips, setBriefChips] = useState<Array<{ field: string; label: string }>>([]);
+  const [budgetMaxVnd, setBudgetMaxVnd] = useState<number | null>(null);
   const [expandedExtras, setExpandedExtras] = useState<Record<string, boolean>>({});
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -112,6 +113,9 @@ export const ChatPanel: React.FC<Props> = ({
         }
         if (crit.budget_max_vnd?.status !== "missing" && crit.budget_max_vnd?.value != null) {
           chips.push({ field: "budget_max_vnd", label: `≤ ${formatVnd(crit.budget_max_vnd.value)}` });
+          setBudgetMaxVnd(Number(crit.budget_max_vnd.value));
+        } else {
+          setBudgetMaxVnd(null);
         }
         if (crit.bedrooms?.status !== "missing" && crit.bedrooms?.value != null) {
           chips.push({
@@ -137,7 +141,15 @@ export const ChatPanel: React.FC<Props> = ({
       .catch(() => {});
   }, [refreshSignal]);
 
-  const handleRemoveBriefChip = async (field: string) => {
+  const handleRemoveBriefChip = async (field: string, label: string) => {
+    if (items.length > 0 && !loading) {
+      await sendMessage(
+        null,
+        { kind: "delete_and_refresh", field, label: `Bỏ lọc ${label}` },
+        `Bỏ lọc ${label}`
+      );
+      return;
+    }
     try {
       await api.deleteBriefCriterion(field);
       setBriefChips((prev) => prev.filter((c) => c.field !== field));
@@ -192,6 +204,9 @@ export const ChatPanel: React.FC<Props> = ({
     };
     setLoading(true);
     setInput("");
+    if (inputRef.current) {
+      inputRef.current.style.height = "";
+    }
     try {
       const res: ChatTurnResponse = await api.chat({
         session_id: sessionId,
@@ -215,10 +230,21 @@ export const ChatPanel: React.FC<Props> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Guard against macOS/Windows Vietnamese IME (Telex/VNI) composition Enter commit
+    if (e.nativeEvent.isComposing || e.keyCode === 229) {
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       sendMessage(input);
     }
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInput(e.target.value);
+    const el = e.target;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 136)}px`;
   };
 
   const renderComposer = (centered = false) => (
@@ -236,7 +262,7 @@ export const ChatPanel: React.FC<Props> = ({
         placeholder="Ví dụ: Căn 2 phòng ngủ Bình Thạnh dưới 12 triệu, cho nuôi mèo..."
         value={input}
         disabled={loading}
-        onChange={(e) => setInput(e.target.value)}
+        onChange={handleInputChange}
         onKeyDown={handleKeyDown}
       />
       <div className="composer-simple-foot">
@@ -349,7 +375,7 @@ export const ChatPanel: React.FC<Props> = ({
                   type="button"
                   aria-label={`Bỏ lọc ${ch.label}`}
                   title={`Bỏ lọc ${ch.label}`}
-                  onClick={() => handleRemoveBriefChip(ch.field)}
+                  onClick={() => handleRemoveBriefChip(ch.field, ch.label)}
                 >
                   <IconX size={11} />
                 </button>
@@ -366,7 +392,8 @@ export const ChatPanel: React.FC<Props> = ({
       )}
 
       <div className="chat-stream">
-        {items.map((item) => {
+        {items.map((item, itemIdx) => {
+          const isLatestAssistant = item.role === "assistant" && itemIdx === items.length - 1;
           const cmpKey = `${item.id}_cmp`;
           const draftKey = `${item.id}_draft`;
           const placeTarget = item.data?.compare_table?.place_name;
@@ -470,8 +497,8 @@ export const ChatPanel: React.FC<Props> = ({
                     </div>
                   )}
 
-                  {/* Progressive disclosure: Instant 0-token Compare Matrix & Draft Preview */}
-                  {((item.data?.listings && item.data.listings.length >= 2) ||
+                  {/* Progressive disclosure: Instant 0-token Compare Matrix, Quick Refinements & Draft Preview */}
+                  {((item.data?.listings && item.data.listings.length >= 1) ||
                     item.data?.draft_preview) && (
                     <div className="progressive-toggles">
                       {item.data?.listings && item.data.listings.length >= 2 && (
@@ -484,6 +511,48 @@ export const ChatPanel: React.FC<Props> = ({
                           <span>So sánh đối đầu {Math.min(3, item.data.listings.length)} căn này</span>
                         </button>
                       )}
+                      {isLatestAssistant && item.data?.listings && item.data.listings.length >= 1 && (
+                        <button
+                          type="button"
+                          className="subtle-chip-btn"
+                          disabled={loading}
+                          onClick={() =>
+                            sendMessage(
+                              null,
+                              { kind: "search_new", label: "Xem căn mới chưa xem" },
+                              "Xem căn mới chưa xem"
+                            )
+                          }
+                        >
+                          <span>Xem căn mới chưa xem</span>
+                        </button>
+                      )}
+                      {isLatestAssistant &&
+                        item.data?.listings &&
+                        item.data.listings.length >= 1 &&
+                        budgetMaxVnd != null &&
+                        budgetMaxVnd > 0 && (
+                          <button
+                            type="button"
+                            className="subtle-chip-btn"
+                            disabled={loading}
+                            onClick={() => {
+                              const nextBudget = budgetMaxVnd + 2_000_000;
+                              sendMessage(
+                                null,
+                                {
+                                  kind: "select_criterion",
+                                  field: "budget_max_vnd",
+                                  value: nextBudget,
+                                  label: `Nới ngân sách lên ${formatVnd(nextBudget)}`,
+                                },
+                                `Nới ngân sách lên ${formatVnd(nextBudget)}`
+                              );
+                            }}
+                          >
+                            <span>Nới lên {formatVnd(budgetMaxVnd + 2_000_000)}</span>
+                          </button>
+                        )}
                       {item.data?.draft_preview && (
                         <button
                           type="button"

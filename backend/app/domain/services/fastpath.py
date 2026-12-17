@@ -22,11 +22,25 @@ NEW_LISTINGS_RE = re.compile(
     r"\b(?:co\s+)?(?:can|nha|tin|phong)\s*(?:nao\s+)?moi(?:\s+dang|\s+len|\s+cap\s+nhat)?\b"
 )
 ORDINAL_RE = re.compile(
-    r"\b(?:can|nha|tin)\s*(?:thu|so)\s*(?P<num>\d+)\b|\b(?:can|nha)\s*(?P<word>dau tien|thu nhat|cuoi cung|cuoi)\b"
+    r"\b(?:(?:dat\s+lich(?:\s+xem)?|hen(?:\s+lich)?\s+xem)\s+)?"
+    r"(?:(?:can|nha|tin)\s*(?:thu|so)\s*(?P<num>\d+)\b|(?:can|nha)\s*(?P<word>dau tien|thu nhat|cuoi cung|cuoi)\b)"
+)
+LISTING_ID_SELECT_RE = re.compile(
+    r"\b(?:chon|dat\s+lich(?:\s+xem)?|hen(?:\s+lich)?(?:\s+xem)?)\s+(?:can\s+|tin\s+|nha\s+)?(?P<lid>l\d{3})\b"
 )
 FORGET_RE = re.compile(
     r"\b(?:quen|xoa|bo)\s+(?:tieu chi\s+)?(?P<field>ngan sach|gia|tien|khu vuc|quan|phong ngu|pn|thu cung|meo|cho|pet|moc|dia diem|dien tich)\b"
 )
+CHAT_META_RE = re.compile(
+    r"\b(?:"
+    r"xin\s+chao|chao\s+ban|chao\s+gofind|chao\s+ad|hello|hi|hey"
+    r"|cam\s+on(?:\s+ban|\s+nhieu)?|thanks|thank\s+you"
+    r"|ban\s+la\s+ai|ban\s+lam\s+duoc\s+gi|huong\s+dan(?:\s+su\s+dung)?"
+    r")\b"
+)
+CHAT_META_STOPWORDS = {
+    "xin", "chao", "gofind", "ban", "lam", "gi", "la", "ai", "cam", "on", "nhieu", "huong", "dan", "the", "nao",
+}
 
 RECALL_MEMORY_RE = re.compile(
     r"\b(?:"
@@ -126,7 +140,7 @@ def try_fastpath(
     if nm and not has_residual_meaning(low, nm.group(0)):
         return {"type": "search_new"}
 
-    # FP-3: Short ordinal reference ("Căn thứ 2 đi", "Căn đầu tiên")
+    # FP-3: Short ordinal reference ("Căn thứ 2 đi", "Đặt lịch xem căn đầu tiên")
     om = ORDINAL_RE.search(low)
     if om and not has_residual_meaning(low, om.group(0)):
         idx: int
@@ -137,6 +151,19 @@ def try_fastpath(
         else:
             idx = -1
         return {"type": "select_ordinal", "index": idx, "raw": om.group(0)}
+
+    # FP-3b: Direct listing ID selection / booking ("Đặt lịch căn L001", "Xem căn L024")
+    lm = LISTING_ID_SELECT_RE.search(low)
+    if lm and not has_residual_meaning(low, lm.group(0)):
+        return {
+            "type": "quick_reply",
+            "payload": {
+                "kind": "select_listing",
+                "field": "focus_listing_id",
+                "value": lm.group("lid").upper(),
+                "label": text_redacted,
+            },
+        }
 
     # FP-4: "Quên ngân sách đi" / "Xóa tiêu chí thú cưng"
     fm = FORGET_RE.search(low)
@@ -173,6 +200,17 @@ def try_fastpath(
                     },
                 }
 
+    # FP-6b: Typed text matching a pending question option label cleanly ("Giữ 12 triệu", "Đổi sang 15 triệu")
+    if pq and pq.get("options") and len(low.split()) <= 7:
+        clean_in = re.sub(r"[^a-z0-9\s]", " ", low).strip()
+        clean_in = re.sub(r"\s+", " ", clean_in)
+        for opt in pq.get("options", []):
+            lbl_norm = norm_vi(str(opt.get("label", "")))
+            lbl_base = re.sub(r"\(\+\d+.*?\)", "", lbl_norm)  # strip '(+12 căn)' count suffix if present
+            lbl_clean = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", lbl_base)).strip()
+            if clean_in and lbl_clean and clean_in == lbl_clean:
+                return {"type": "quick_reply", "payload": opt["quick_reply"]}
+
     # FP-7: Recall user's stored Search Brief / memory (0 tokens!)
     rm = RECALL_MEMORY_RE.search(low)
     if rm and not has_residual_meaning(low, rm.group(0), extra_stopwords=HISTORY_EXTRA_STOPWORDS):
@@ -191,5 +229,11 @@ def try_fastpath(
     ra = RECALL_ACTIONS_RE.search(low)
     if ra and not has_residual_meaning(low, ra.group(0), extra_stopwords=HISTORY_EXTRA_STOPWORDS):
         return {"type": "recall_actions_history"}
+
+    # FP-10: Pure conversational greeting / thanks / help (0 tokens, <5ms!)
+    cm = CHAT_META_RE.search(low)
+    if cm and not has_residual_meaning(low, cm.group(0), extra_stopwords=CHAT_META_STOPWORDS):
+        kind = "thanks" if any(k in low for k in ("cam on", "thanks", "thank")) else "greeting"
+        return {"type": "chat_meta", "kind": kind}
 
     return None

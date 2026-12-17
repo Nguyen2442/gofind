@@ -169,6 +169,27 @@ class ListingRepository:
                 for r in rows
             ]
 
+    def list_market_peers(self) -> list[dict[str, Any]]:
+        """
+        Lightweight projection for market median/percentile benchmarks.
+        Reads only numeric & area columns of active canonical listings (zero regex/JSON overhead).
+        """
+        with self._db.read() as conn:
+            rows = conn.execute(
+                "SELECT id, area, bedrooms, price_vnd, size_m2 "
+                "FROM listings WHERE status = 'active' AND is_canonical = 1"
+            ).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "area": r["area"],
+                    "bedrooms": int(r["bedrooms"]),
+                    "price_vnd": int(r["price_vnd"]),
+                    "size_m2": float(r["size_m2"]),
+                }
+                for r in rows
+            ]
+
     def count_listings(self) -> int:
         with self._db.read() as conn:
             row = conn.execute("SELECT COUNT(*) as c FROM listings").fetchone()

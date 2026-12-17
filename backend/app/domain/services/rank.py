@@ -108,10 +108,11 @@ def rank_listings(
         else:
             s_slot = 0.0
 
-        # 5. Pet certainty
+        # 5. Pet certainty & content hygiene penalty
         s_pet = 10.0 if (not requested_pets or c["pet_policy"] in ("cat_ok", "dog_ok", "all_ok")) else 0.0
+        s_hygiene = -6.0 if bool(c.get("injection_suspected")) else 0.0
 
-        total = round(s_price + s_value + s_dist + s_fresh + s_slot + s_pet, 1)
+        total = round(s_price + s_value + s_dist + s_fresh + s_slot + s_pet + s_hygiene, 1)
 
         # Deterministic human-readable reasons
         reasons: list[str] = []
@@ -151,6 +152,7 @@ def rank_listings(
         key=lambda x: (
             -x["score"],
             1 if x.get("stale_price") else 0,
+            1 if x.get("injection_suspected") else 0,
             x["price_vnd"],
             -_posted_ts(x),
             x["id"],

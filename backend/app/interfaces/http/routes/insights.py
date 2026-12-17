@@ -53,7 +53,7 @@ def post_compare_listings(
             raise HTTPException(status_code=404, detail=f"Không tìm thấy căn hộ {lid}.")
         chosen.append(item)
 
-    all_canon = listing_repo.list_all(viewer, only_active=True, only_canonical=True)
+    all_canon = listing_repo.list_market_peers()
     places = listing_repo.list_places()
     uid = viewer.user_id or config.DEFAULT_USER_ID
     mem = brief_store.get_or_create(uid)
@@ -93,7 +93,7 @@ def get_listing_insights(
     if not item:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy căn hộ {listing_id}.")
 
-    all_canon = listing_repo.list_all(viewer, only_active=True, only_canonical=True)
+    all_canon = listing_repo.list_market_peers()
     places = listing_repo.list_places()
     cost = extract_cost_profile(item)
     market = compute_market_benchmark(item, all_canon)

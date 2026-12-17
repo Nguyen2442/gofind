@@ -1,13 +1,13 @@
-# GoFind AI Assistant — Kiến trúc (Clean Architecture v1.2)
+# GoFind AI Assistant — Kiến trúc (Clean Architecture v1.3)
 
-> Bản thiết kế v1.2 theo **Clean Architecture (Ports & Adapters)** đã triển khai fullstack, vượt qua **140 unit/integration/security/AST tests** (kể cả kiểm chứng ranh giới tầng Clean Architecture bằng Python AST) và đo thực tế 10 kịch bản live T1–T9 trên `gemini-3.5-flash-lite`. Các spec chi tiết từng module nằm tại `docs/specs/01..04`, use cases & ngoại lệ tại `docs/03_USECASES_AND_EXCEPTIONS.md`, hướng dẫn chạy tại `docs/04_RUNBOOK_AND_JUDGE_GUIDE.md`, nhật ký token thật tại `docs/sample_token_log.json`.
+> Bản thiết kế v1.3 theo **Clean Architecture (Ports & Adapters)** đã triển khai fullstack trên bộ dữ liệu **220 tin đăng mẫu / 18 quận / 28 địa điểm mốc**, vượt qua **160+ unit/integration/security/AST tests** (kể cả kiểm chứng ranh giới tầng Clean Architecture bằng Python AST) và đo thực tế 10 kịch bản live T1–T9 trên `gemini-3.5-flash-lite`. Các spec chi tiết từng module nằm tại `docs/specs/01..04`, use cases & ngoại lệ tại `docs/03_USECASES_AND_EXCEPTIONS.md`, hướng dẫn chạy tại `docs/04_RUNBOOK_AND_JUDGE_GUIDE.md`, nhật ký token thật tại `docs/sample_token_log.json`.
 > Nguyên tắc xuyên suốt: **model chỉ đề xuất, code quyết định.** Model hiểu ngôn ngữ và soạn văn bản. Mọi việc tính toán, trạng thái, quyền và cam kết đều do code xác định.
 
 ### Ranh giới Clean Architecture (cưỡng chế bằng AST trong CI)
-- **`app/domain/`**: Thuần Python + Pydantic (entities `Viewer`, `SearchBrief`, `SessionState`, `Protocol` ports, chuẩn hoá tiền/ngày/khu vực, che SĐT, chống injection, rank/dedupe/compare/slots, Clarify, DAG Plan Compiler, Safe AST DSL, FastPath, ContextBuilder). **0 import** từ `fastapi`, `sqlite3`, `httpx`, `infrastructure` hay `interfaces`.
-- **`app/application/`**: Orchestration & Use Cases (`TurnPipeline`, `search_listings`). **0 import** từ `fastapi` hay `interfaces`.
-- **`app/infrastructure/`**: Concrete I/O adapters (`persistence/` SQLite WAL + `ListingRepository`, `actions/` `ActionGateway` choke point T2/T3 duy nhất, `llm/` `KeyVault` RAM-only + `OpenAICompatProvider` choke point HTTP duy nhất + `TokenMeter` + `LLMGateway`).
-- **`app/interfaces/http/`** & **`app/container.py`**: FastAPI thin routers + Composition Root DI.
+- **`app/domain/`**: Thuần Python + Pydantic (entities `Viewer`, `SearchBrief`, `SessionState`, `Protocol` ports, chuẩn hoá tiền/ngày/khu vực, che SĐT, chống injection, rank/dedupe/compare/slots, Clarify, DAG Plan Compiler, Safe AST DSL, FastPath `FP-1..FP-10`, ContextBuilder, `property_insights` bóc tách thực chi & benchmark thị trường 0-token). **0 import** từ `fastapi`, `sqlite3`, `httpx`, `infrastructure` hay `interfaces`.
+- **`app/application/`**: Orchestration & Use Cases (`TurnPipeline`, `search_listings`, `history_scenarios` 6 kịch bản `H1–H6`). **0 import** từ `fastapi` hay `interfaces`.
+- **`app/infrastructure/`**: Concrete I/O adapters (`persistence/` SQLite WAL + `ListingRepository`, `actions/` `ActionGateway` choke point T2/T3 duy nhất, `llm/` `KeyVault` RAM-only + `OpenAICompatProvider` choke point HTTP duy nhất + `TokenMeter` + `LLMGateway` bounded LRU cache & 2-tier `secondary_model`).
+- **`app/interfaces/http/`** & **`app/container.py`**: FastAPI thin routers (`chat`, `brief`, `history`, `insights`, `actions`, `plans`, `settings`, `admin`) + Composition Root DI.
 
 ---
 
@@ -142,7 +142,7 @@ stateDiagram-v2
   confirmed --> missing: user xóa
 ```
 
-**Quy tắc (code trong `brief/state_machine.py`, có unit test):**
+**Quy tắc (code trong `app/domain/services/brief_state.py`, có unit test):**
 1. **Inferred không bao giờ tự thành confirmed** do lặp lại, do thời gian hay do user im lặng. Chỉ chuyển khi có hành động rõ ràng của user (`source ∈ {user_msg có trích dẫn trực tiếp, quick_reply, ui_edit}`).
 2. **Mâu thuẫn:**
    - Thay đổi **tường minh** ("đổi ngân sách lên 15 triệu", "thôi bỏ Phú Nhuận") → ghi đè ngay, lưu `history`, nói lại trong câu trả lời ("Đã cập nhật ngân sách: 12tr → 15tr").
@@ -181,8 +181,8 @@ stateDiagram-v2
 |---|---|---|---|---|
 | **T0** | Đọc | search, filter, dedupe, rank, distance, compare, get_slots | Tự làm | — |
 | **T1** | Nháp (không có tác động ra ngoài) | Soạn tin nhắn, chuẩn bị thẻ đặt lịch, checklist | Tự làm, gắn nhãn "Nháp" | — |
-| **T2** | Cam kết với bên thứ ba | `book_viewing`, `send_message_to_owner` | **Bắt buộc xác nhận** qua thẻ có token | `actions/gateway.py` |
-| **T3** | Tài chính/pháp lý | Đặt cọc, ký hợp đồng, chia sẻ giấy tờ | Bắt buộc xác nhận + **không có executor trong prototype** (chỉ thiết kế) → hướng dẫn chuyển cho người thật | `actions/gateway.py` (luôn từ chối thực thi) |
+| **T2** | Cam kết với bên thứ ba | `book_viewing`, `send_message_to_owner` | **Bắt buộc xác nhận** qua thẻ có token | `app/infrastructure/actions/gateway.py` |
+| **T3** | Tài chính/pháp lý | Đặt cọc, ký hợp đồng, chia sẻ giấy tờ | Bắt buộc xác nhận + **không có executor trong prototype** (chỉ thiết kế) → hướng dẫn chuyển cho người thật | `app/infrastructure/actions/gateway.py` (luôn từ chối thực thi) |
 
 **Bảo đảm bằng kiến trúc:**
 - Tool registry khai báo `tier` cho từng tool. Model (NLU/Composer) **không có quyền gọi tool T2/T3**. Nó chỉ có thể *đề xuất* intent. Executor chỉ được *tạo* `PendingAction`.
@@ -232,7 +232,7 @@ Từ chối khi: token sai, token đã dùng, token hết hạn (10 phút), acti
 
 ## 3. Hỏi đúng chỗ chưa rõ
 
-### 3.1 Phát hiện 5 loại chưa rõ (code: `clarify/detector.py`)
+### 3.1 Phát hiện 5 loại chưa rõ (code: `app/domain/services/clarify_detector.py`)
 
 | Loại | Cách phát hiện | Ví dụ |
 |---|---|---|
@@ -279,7 +279,7 @@ Chỉ hỏi **1** câu có điểm cao nhất. Các chỗ chưa rõ còn lại �
 
 Code: `decide(tier, certainty) -> {DO, DO_WITH_ASSUMPTION, ASK_FIRST, BLOCK}`.
 
-### 3.4 Chuẩn hoá tiền và ngày tiếng Việt (code: `normalize/money.py`, `normalize/datetime_vi.py`)
+### 3.4 Chuẩn hoá tiền và ngày tiếng Việt (code: `app/domain/normalize/money.py`, `app/domain/normalize/datetime_vi.py`)
 
 Model **chỉ trích nguyên văn** (`raw: "10 củ"`). Code chuyển thành số. Mọi phép tính dựa trên `Clock.now()` (giờ VN, giám khảo đặt được).
 

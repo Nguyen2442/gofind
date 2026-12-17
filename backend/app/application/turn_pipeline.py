@@ -368,22 +368,8 @@ class TurnPipeline:
 
         # Handle lightweight conversational greetings / help without spamming search results
         if intents == ["chat"] and not spans:
-            compact_cur = brief.compact()
-            if "cam on" in text_norm_for_guards or "thanks" in text_norm_for_guards or "thank" in text_norm_for_guards:
-                chat_reply = "Không có chi ạ! Khi nào cần lọc thêm căn mới, so sánh khoảng cách hoặc hẹn lịch xem nhà, bạn cứ nhắn mình nhé."
-            elif compact_cur != "empty":
-                chat_reply = (
-                    f"Chào bạn! Mình vẫn đang lưu nhu cầu tìm nhà của bạn ({brief.human_summary()}). "
-                    "Bạn muốn xem các căn mới đăng, đổi khu vực/ngân sách, hay so sánh thêm căn nào không?"
-                )
-            else:
-                sample_areas = self._repo.get_distinct_areas(only_active=True)[:6]
-                area_hint = f" ({', '.join(sample_areas)}...)" if sample_areas else ""
-                chat_reply = (
-                    "Chào bạn! Mình là GoFind — trợ lý tìm nhà thuê thông minh. "
-                    f"Bạn chỉ cần mô tả khu vực{area_hint}, ngân sách và loại phòng (Studio, 1PN, 2PN, 3PN), "
-                    "mình sẽ tự lọc, so sánh và chuẩn bị sẵn lịch xem giúp bạn."
-                )
+            is_thanks = any(k in text_norm_for_guards for k in ("cam on", "thanks", "thank"))
+            chat_reply = self._build_chat_meta_reply(brief, is_thanks=is_thanks)
             resp = self._build_response(
                 session=session,
                 turn_no=turn_no,
@@ -1440,6 +1426,14 @@ class TurnPipeline:
                 )
             chosen_id = pool[idx]
             item = self._repo.get_by_id(chosen_id, viewer)
+            if not item:
+                return self._build_response(
+                    session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                    assistant_text=f"Căn hộ {chosen_id} hiện không còn hoạt động hoặc bạn không có quyền truy cập.",
+                    listings=[], compare_table=None, question=None,
+                    assumptions=[], draft_preview=None, pending_actions=[],
+                    plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+                )
             session.focus_listing_id = chosen_id
             slot_info = get_available_slots(
                 item, now=now, booked_slots=self._gateway.get_booked_slots_map().get(chosen_id, set())
@@ -1472,9 +1466,60 @@ class TurnPipeline:
                 plan_id=session.current_plan_id, turn_tokens=zero_tokens,
             )
 
+        # 3b. Pure conversational greeting / thanks / help (0 tokens!)
+        if fp_type == "chat_meta":
+            chat_reply = self._build_chat_meta_reply(brief, is_thanks=(fp.get("kind") == "thanks"))
+            return self._build_response(
+                session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                assistant_text=chat_reply,
+                listings=[], compare_table=None, question=None,
+                assumptions=[], draft_preview=None, pending_actions=[],
+                plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+            )
+
         # 4. Structured Quick Reply (0 tokens!)
         qr = fp["payload"]
         kind = qr.get("kind")
+
+        if kind == "delete_and_refresh":
+            field = str(qr.get("field") or "")
+            delete_criterion(brief, field, by="quick_reply", turn_id=turn_id, now_iso=now_iso)
+            session.pending_question = None
+            label_vi = FIELD_LABELS_VI.get(field, field)
+            if brief.compact() == "empty":
+                return self._build_response(
+                    session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                    assistant_text=f"Đã bỏ tiêu chí '{label_vi}'. Hiện chưa còn bộ lọc nào, bạn có thể nhập nhu cầu mới để mình tìm nhé.",
+                    listings=[], compare_table=None, question=None, assumptions=[],
+                    draft_preview=None, pending_actions=[], plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+                )
+            sr = search_listings(brief, viewer, repo=self._repo)
+            places = self._repo.list_places()
+            saved_p = brief.get_value("commute_place")
+            commute_p = next((p for p in places if saved_p and p["id"] == (saved_p.get("id") if isinstance(saved_p, dict) else saved_p)), None)
+            top = rank_listings(
+                sr["candidates"], top_k=3, budget_max_vnd=brief.get_value("budget_max_vnd"),
+                commute_place=commute_p, requested_pets=brief.get_value("pets"),
+                booked_slots_by_listing=self._gateway.get_booked_slots_map(),
+                now=now,
+            )
+            if top:
+                session.last_results = [x["id"] for x in top]
+                session.focus_listing_id = top[0]["id"]
+                for x in top:
+                    if x["id"] not in mem.seen_listing_ids:
+                        mem.seen_listing_ids.append(x["id"])
+                mem.last_search_at = clock.now_iso()
+            summary = build_fallback_summary(
+                top, place_name=commute_p["name"] if commute_p else None
+            )
+            return self._build_response(
+                session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                assistant_text=f"Đã bỏ lọc '{label_vi}'. {summary}",
+                listings=top, compare_table=build_compare_table(top, commute_place=commute_p) if commute_p and top else None,
+                question=None, assumptions=[], draft_preview=None, pending_actions=[],
+                plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+            )
 
         if kind == "search_new":
             return await self._execute_fastpath(
@@ -1619,8 +1664,15 @@ class TurnPipeline:
             field = qr.get("field")
             val = qr.get("value")
             if kind == "select_listing":
-                session.focus_listing_id = val
                 item = self._repo.get_by_id(val, viewer)
+                if not item:
+                    return self._build_response(
+                        session=session, turn_no=turn_no, task_id=task_id, fastpath_used=True,
+                        assistant_text=f"Không tìm thấy căn hộ mã {val} hoặc căn này hiện không còn hoạt động.",
+                        listings=[], compare_table=None, question=None, assumptions=[],
+                        draft_preview=None, pending_actions=[], plan_id=session.current_plan_id, turn_tokens=zero_tokens,
+                    )
+                session.focus_listing_id = val
                 slot_info = get_available_slots(item, now=now, booked_slots=self._gateway.get_booked_slots_map().get(val, set()))
                 q = select_single_question(
                     detect_ambiguities(
@@ -1687,6 +1739,22 @@ class TurnPipeline:
             draft_preview=None, pending_actions=[], plan_id=session.current_plan_id, turn_tokens=zero_tokens,
         )
 
+    def _build_chat_meta_reply(self, brief: SearchBrief, *, is_thanks: bool) -> str:
+        if is_thanks:
+            return "Không có chi ạ! Khi nào cần lọc thêm căn mới, so sánh khoảng cách hoặc hẹn lịch xem nhà, bạn cứ nhắn mình nhé."
+        if brief.compact() != "empty":
+            return (
+                f"Chào bạn! Mình vẫn đang lưu nhu cầu tìm nhà của bạn ({brief.human_summary()}). "
+                "Bạn muốn xem các căn mới đăng, đổi khu vực/ngân sách, hay so sánh thêm căn nào không?"
+            )
+        sample_areas = self._repo.get_distinct_areas(only_active=True)[:6]
+        area_hint = f" ({', '.join(sample_areas)}...)" if sample_areas else ""
+        return (
+            "Chào bạn! Mình là GoFind — trợ lý tìm nhà thuê thông minh. "
+            f"Bạn chỉ cần mô tả khu vực{area_hint}, ngân sách và loại phòng (Studio, 1PN, 2PN, 3PN), "
+            "mình sẽ tự lọc, so sánh và chuẩn bị sẵn lịch xem giúp bạn."
+        )
+
     async def _handle_detail_qa(
         self,
         *,
@@ -1700,7 +1768,7 @@ class TurnPipeline:
         nlu_tokens: dict[str, int],
         display_redacted: str,
     ) -> dict[str, Any]:
-        target_id = session.focus_listing_id or (session.last_results[0] if session.last_results else None)
+        target_id: str | None = None
         for r in refs:
             lm = re.search(r"\bL(\d{3})\b", str(r).upper())
             if lm:
@@ -1710,6 +1778,8 @@ class TurnPipeline:
             lm_txt = re.search(r"\bL(\d{3})\b", text_redacted.upper())
             if lm_txt:
                 target_id = f"L{lm_txt.group(1)}"
+        if not target_id:
+            target_id = session.focus_listing_id or (session.last_results[0] if session.last_results else None)
         listing = self._repo.get_by_id(target_id, viewer) if target_id else None
         if not listing:
             resp = self._build_response(
